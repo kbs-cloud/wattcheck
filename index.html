@@ -1,0 +1,2518 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WattCheck — Local Appliance Power Monitor</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #162032;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --yellow: #facc15;
+      --yellow-bg: rgba(250, 204, 21, 0.14);
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 16px;
+    }
+
+    .title-block h1 {
+      margin: 0 0 4px 0;
+      font-size: 1.4rem;
+      letter-spacing: -0.01em;
+    }
+
+    .title-block p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.92rem;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.secondary:hover { background: rgba(255, 255, 255, 0.06); }
+
+    button.danger {
+      background: var(--red-bg);
+      color: var(--red);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+    }
+    button.danger:hover { background: rgba(248, 113, 113, 0.25); }
+
+    button.small {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill.ok { background: var(--green-bg); color: var(--green); }
+    .pill.warn { background: var(--yellow-bg); color: var(--yellow); }
+    .pill.bad { background: var(--red-bg); color: var(--red); }
+    .pill.neutral { background: rgba(148, 163, 184, 0.14); color: var(--muted); }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 8px 4px;
+    }
+
+    .banner {
+      display: none;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+    .banner.show { display: block; }
+    .banner.error {
+      background: var(--red-bg);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+    .banner.warn {
+      background: var(--yellow-bg);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      color: #fef08a;
+    }
+    .banner.success {
+      background: var(--green-bg);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #bbf7d0;
+    }
+
+    section.panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    section.panel h2 {
+      margin: 0 0 6px 0;
+      font-size: 1.15rem;
+    }
+
+    section.panel .section-note {
+      margin: 0 0 14px 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .active-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .active-select-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 12px;
+      flex: 1;
+      min-width: 280px;
+    }
+
+    .active-select-group select {
+      min-width: 260px;
+      font-size: 1rem;
+      padding: 10px 12px;
+      border-color: var(--accent);
+    }
+
+    .active-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .inline-new-box {
+      display: none;
+      margin-top: 14px;
+      padding: 14px;
+      background: var(--surface-alt);
+      border: 1px dashed var(--accent);
+      border-radius: 10px;
+    }
+    .inline-new-box.show { display: block; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 1.2fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    @media (max-width: 820px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .compare-box {
+      display: none;
+      margin-top: 14px;
+      padding: 14px 16px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .compare-box.show { display: block; }
+
+    .compare-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+    }
+
+    .compare-stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .compare-stat .label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .compare-stat .val {
+      font-family: var(--mono);
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .compare-stat .sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .card-title {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .card-value {
+      font-size: 1.85rem;
+      font-weight: 700;
+      font-family: var(--mono);
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+
+    .card-sub {
+      font-size: 0.86rem;
+      color: var(--accent);
+      font-family: var(--mono);
+      margin-bottom: 8px;
+    }
+
+    .card-desc {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.89rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: var(--surface-alt);
+    }
+
+    td.mono, .mono { font-family: var(--mono); }
+
+    tbody tr.clickable { cursor: pointer; }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+    tbody tr.selected-row { background: rgba(56, 189, 248, 0.09); }
+
+    .history-panel {
+      display: none;
+      margin-top: 16px;
+      padding: 16px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .history-panel.show { display: block; }
+
+    .history-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .decoder-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    .subhead {
+      margin: 0 0 8px 0;
+      font-size: 0.96rem;
+      color: var(--accent);
+    }
+
+    .subhead code {
+      color: var(--text);
+      background: var(--bg);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 18px;
+      font-size: 0.9rem;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.76);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.show { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 540px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal h3 {
+      margin: 0 0 6px 0;
+      font-size: 1.2rem;
+    }
+
+    .modal p.modal-sub {
+      margin: 0 0 16px 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .modal .field {
+      margin-bottom: 12px;
+    }
+
+    .modal-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    .modal-summary {
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      color: var(--accent);
+    }
+
+    .modal-new-fields {
+      display: none;
+      padding: 12px;
+      background: var(--surface-alt);
+      border: 1px dashed var(--accent);
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+    .modal-new-fields.show { display: block; }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .gen-bar-track {
+      height: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 8px 0;
+    }
+
+    .gen-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+    .gen-bar-fill.warn { background: var(--yellow); }
+    .gen-bar-fill.bad { background: var(--red); }
+
+    .gen-summary-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .gen-header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .surge-tag {
+      display: inline-block;
+      margin-left: 6px;
+      font-size: 0.72rem;
+      color: var(--yellow);
+      background: var(--yellow-bg);
+      padding: 1px 6px;
+      border-radius: 999px;
+      vertical-align: middle;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin: 8px 0 18px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-block">
+        <h1>WattCheck</h1>
+        <p>Find your plug automatically, track real appliance costs, and plan backup power — all locally, no router setup required.</p>
+      </div>
+      <div class="controls">
+        <button id="findPlugsBtn" type="button">Find Plugs</button>
+        <div class="field">
+          <label for="rateInput">Energy ($/kWh)</label>
+          <input id="rateInput" type="number" step="0.0001" min="0" value="0.15" style="width: 102px;">
+        </div>
+        <div class="field">
+          <label for="demandRateInput">Demand ($/kW)</label>
+          <input id="demandRateInput" type="number" step="0.25" min="0" value="0" style="width: 92px;">
+        </div>
+        <button id="refreshBtn" type="button" class="secondary">Refresh</button>
+        <label class="toggle-label">
+          <input id="autoRefresh" type="checkbox" checked>
+          Auto (3s)
+        </label>
+        <span id="connPill" class="pill neutral">No Plug Selected</span>
+      </div>
+      <div style="width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 0.82rem; color: var(--muted);">
+        <span>
+          <strong>Active Plug:</strong> <span id="activePlugSummary">None registered yet — click <strong>Find Plugs</strong> to scan your Wi-Fi.</span>
+        </span>
+        <span style="color: #fde047;">
+          Default $0.15/kWh is an example — check your electric bill or call your electric company for your household's actual $/kWh rate.
+        </span>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="banner error"></div>
+    <div id="statusBanner" class="banner success"></div>
+    <div id="shortTestBanner" class="banner warn"></div>
+    <div id="moveBanner" class="banner warn" style="align-items: center; justify-content: space-between; gap: 12px;">
+      <span id="moveBannerText">Ready to move plug — walk out and plug it into your next appliance. Recording will start automatically at 0 Wh once it reconnects.</span>
+      <button id="startNowBtn" type="button" class="secondary" style="white-space: nowrap;">Start Recording Now</button>
+    </div>
+
+    <!-- Zero-config Plug Finder Panel -->
+    <section id="plugFinderPanel" class="panel" style="display: none;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
+        <div>
+          <h2 style="margin: 0 0 4px 0;">Find Your Shelly Plug</h2>
+          <p class="section-note" style="margin: 0;">
+            No static IP or router setup needed. WattCheck tracks your plug by its unique device ID and reconnects automatically if your router changes its address.
+          </p>
+        </div>
+        <button id="closeFinderBtn" type="button" class="secondary">Close</button>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;">
+        <button id="scanPlugsBtn" type="button">Scan Wi-Fi for Plugs</button>
+        <span id="scanStatusText" style="font-size: 0.86rem; color: var(--muted);"></span>
+      </div>
+      <div id="discoveredPlugsList" style="display: grid; gap: 8px; margin-bottom: 14px;"></div>
+      <details style="font-size: 0.85rem; color: var(--muted);">
+        <summary style="cursor: pointer; user-select: none;">Advanced: Enter IP address or <code>.local</code> hostname manually (for VLANs or guest Wi-Fi)</summary>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 10px;">
+          <div class="field">
+            <label for="ipInput">Plug IP or .local Hostname</label>
+            <input id="ipInput" type="text" placeholder="e.g. shellyplugusg4-xxxx.local" size="28">
+          </div>
+          <div class="field">
+            <label for="manualPlugName">Friendly Name (optional)</label>
+            <input id="manualPlugName" type="text" placeholder="e.g. Garage Plug" size="18">
+          </div>
+          <button id="addManualPlugBtn" type="button">Connect &amp; Register</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 1: Currently Connected Appliance & Live Comparison -->
+    <section class="panel">
+      <h2>Currently Monitoring</h2>
+      <p class="section-note">
+        Choose the appliance plugged into your Shelly right now, or add a new one. Reconnecting a previously tested appliance automatically compares live usage against its last saved run.
+      </p>
+
+      <div class="active-row">
+        <div class="active-select-group">
+          <div class="field">
+            <label for="activeSelect">Active Appliance</label>
+            <select id="activeSelect"></select>
+          </div>
+          <span id="activeMetaBadge" class="pill neutral">No appliance selected</span>
+        </div>
+
+        <div class="active-actions">
+          <button id="saveSwitchBtn" type="button">Save Reading &amp; Switch to Next</button>
+          <button id="checkpointBtn" type="button" class="secondary">Save Checkpoint</button>
+        </div>
+      </div>
+
+      <!-- Inline add new appliance form -->
+      <div id="inlineNewBox" class="inline-new-box">
+        <form id="inlineNewForm" class="form-grid">
+          <div class="field">
+            <label for="newAppName">New Appliance Name</label>
+            <input id="newAppName" type="text" placeholder="e.g. Garage Fridge" required>
+          </div>
+          <div class="field">
+            <label for="newAppCategory">Category</label>
+            <select id="newAppCategory">
+              <option value="Refrigerator">Refrigerator</option>
+              <option value="Freezer">Freezer</option>
+              <option value="Dehumidifier">Dehumidifier</option>
+              <option value="Window AC">Window AC</option>
+              <option value="Space Heater">Space Heater</option>
+              <option value="TV / Entertainment">TV / Entertainment</option>
+              <option value="Computer / Office">Computer / Office</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="newAppNotes">Notes (optional)</label>
+            <input id="newAppNotes" type="text" placeholder="e.g. Old unit, basement corner">
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="submit">Start Monitoring</button>
+            <button id="cancelNewBtn" type="button" class="secondary">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Live Comparison Box -->
+      <div id="compareBox" class="compare-box">
+        <div class="compare-header">
+          <strong id="compareTitle">Comparing vs. Last Saved Run</strong>
+          <span id="compareBadge" class="pill neutral">--</span>
+        </div>
+        <div id="compareGrid" class="compare-grid"></div>
+        <p id="compareHint" style="margin: 10px 0 0 0; font-size: 0.82rem; color: var(--muted);"></p>
+      </div>
+    </section>
+
+    <!-- Section 2: 4 Live Summary Cards -->
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Live Power</span>
+          <span id="relayPill" class="pill neutral">--</span>
+        </div>
+        <div id="liveWatts" class="card-value">-- W</div>
+        <div id="liveAmps" class="card-sub">-- A &bull; -- V</div>
+        <p id="demandImpact" class="card-desc">Power right now. Peak demand impact: --</p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Total Energy Used</span>
+          <span class="pill neutral">aenergy.total</span>
+        </div>
+        <div id="totalWh" class="card-value">-- Wh</div>
+        <div id="totalKwh" class="card-sub">-- kWh</div>
+        <p class="card-desc">Running total since the counter was last reset. This is the main number to track.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Time Monitored</span>
+          <span class="pill neutral">sys.uptime</span>
+        </div>
+        <div id="uptimeHuman" class="card-value">--</div>
+        <div id="uptimeHours" class="card-sub">-- hours (-- sec)</div>
+        <p class="card-desc">Time since the plug was plugged in. Unplugging and moving it resets this timer to 0.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Projected Usage &amp; Cost</span>
+          <span id="coverageBadge" class="pill neutral">Estimate</span>
+        </div>
+        <div id="projMonthCost" class="card-value">-- / mo</div>
+        <div id="projDailyKwh" class="card-sub">-- kWh/day &bull; -- kWh/mo</div>
+        <p class="card-desc">Calculated from Session Energy &divide; Time Monitored &times; your electric bill rate.</p>
+      </div>
+    </div>
+
+    <!-- Section 3: Generator Priority List & Outage Planner -->
+    <section class="panel">
+      <div class="gen-header-controls">
+        <div>
+          <h2 style="margin-bottom: 4px;">Generator Priority List &amp; Outage Planner</h2>
+          <p class="section-note" style="margin-bottom: 0;">
+            Pre-set for your <strong>EcoFlow DELTA Pro 3</strong> (<code>4,000 W</code> continuous / <code>8,000 W</code> surge / <code>4,096 Wh</code> battery). Appliances are ranked from <strong>most efficient (lowest Avg Watts)</strong> at <strong>#1</strong> to heaviest power hog.
+          </p>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px;">
+          <div class="field">
+            <label for="genWattsInput">My Generator (Running W)</label>
+            <input id="genWattsInput" type="number" step="100" min="100" value="4000" style="width: 118px;">
+          </div>
+          <div class="field">
+            <label for="batteryWhInput">Battery Capacity (Wh)</label>
+            <input id="batteryWhInput" type="number" step="100" min="100" value="4096" style="width: 120px;">
+          </div>
+          <button id="genSelectEasyBtn" type="button" class="secondary small">Select Easy Ones</button>
+          <button id="genClearBtn" type="button" class="secondary small">Clear</button>
+        </div>
+      </div>
+
+      <div class="gen-summary-box">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+          <div>
+            <strong id="genLoadLabel" class="mono">0 W avg &bull; 0 W peak/running</strong>
+            <span style="color: var(--muted); font-size: 0.85rem;"> / <span id="genCapEcho" class="mono">4,000</span> W capacity</span>
+            <span id="genRuntimeLabel" style="margin-left: 10px; font-size: 0.85rem; color: var(--accent);"></span>
+          </div>
+          <span id="genStatusPill" class="pill neutral">Check appliances below</span>
+        </div>
+        <div class="gen-bar-track">
+          <div id="genBarFill" class="gen-bar-fill"></div>
+        </div>
+        <div id="genHint" style="font-size: 0.8rem; color: var(--muted);">
+          With 4,000 W of inverter power, <strong>battery runtime</strong> (how fast your 4,096 Wh drains vs. your 800 W solar array) is usually the main limit to watch. Runtime estimates assume ~85% usable battery after inverter overhead.
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 82px;">Run on Gen?</th>
+              <th style="width: 64px;">Rank</th>
+              <th>Appliance</th>
+              <th>Avg Watts</th>
+              <th>Peak / Running W</th>
+              <th>Daily kWh</th>
+              <th>Generator Rating</th>
+            </tr>
+          </thead>
+          <tbody id="genPriorityBody">
+            <tr><td colspan="7" class="empty-state">Save at least one appliance test run to build your generator priority list.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4: All Tracked Appliances & Run History -->
+    <section class="panel">
+      <h2>All Tracked Appliances &amp; History</h2>
+      <p class="section-note">
+        Every appliance you test is saved permanently in <code>data.json</code>. Click any row or <strong>History</strong> to inspect every past run and see whether usage is getting better or worse over time.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Appliance</th>
+              <th>Category</th>
+              <th>Tests</th>
+              <th>Test Cost</th>
+              <th>Avg $/hr</th>
+              <th>Latest Daily</th>
+              <th>Trend</th>
+              <th>Est. $/mo</th>
+              <th>Health Verdict</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="appliancesBody">
+            <tr><td colspan="10" class="empty-state">No appliances tracked yet. Select "+ Add New Appliance..." above to get started.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="historyPanel" class="history-panel">
+        <div class="history-header">
+          <div>
+            <strong id="historyTitle" style="font-size: 1.05rem;">Run History</strong>
+            <div id="historyMeta" style="font-size: 0.83rem; color: var(--muted);"></div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button id="historyConnectBtn" type="button" class="small">Connect as Active</button>
+            <button id="historyDeleteAppBtn" type="button" class="danger small">Delete Appliance</button>
+            <button id="historyCloseBtn" type="button" class="secondary small">Close</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>Date</th>
+                <th>Duration</th>
+                <th>Total kWh</th>
+                <th>Test Cost</th>
+                <th>Avg $/hr</th>
+                <th>Daily kWh</th>
+                <th>Est. $/mo</th>
+                <th>vs. Previous Run</th>
+                <th>Notes</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Live "What Every Number Means" Decoder -->
+    <section class="panel">
+      <h2>Live "What Every Number Means" Decoder</h2>
+      <p class="section-note">
+        Every field from your Shelly plug's built-in web page and system status endpoint, updated live and explained in plain English.
+      </p>
+
+      <div class="decoder-grid">
+        <div>
+          <h3 class="subhead">Main Plug Page — <code>http://<span class="ip-echo">plug-address</span>/#/</code></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 210px;">Display / Field</th>
+                  <th style="width: 170px;">Live Value</th>
+                  <th>Plain-English Meaning</th>
+                  <th style="width: 130px;">Should I Care?</th>
+                </tr>
+              </thead>
+              <tbody id="mainDecoderBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="subhead">System Status — <code>http://<span class="ip-echo">plug-address</span>/rpc/Sys.GetStatus</code> &amp; Plug Health</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 210px;">JSON Field</th>
+                  <th style="width: 170px;">Live Value</th>
+                  <th>Plain-English Meaning</th>
+                  <th style="width: 130px;">Should I Care?</th>
+                </tr>
+              </thead>
+              <tbody id="sysDecoderBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Typical Appliance Benchmarks -->
+    <section class="panel">
+      <h2>Typical Appliance Benchmarks</h2>
+      <p class="section-note">
+        Compare your measured <strong>kWh/day</strong> against typical healthy ranges. Monthly costs below automatically update with your <span id="benchRateEcho" class="mono">$0.15</span>/kWh energy rate.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Appliance</th>
+              <th>Normal Daily kWh</th>
+              <th>Normal $/month</th>
+              <th>Elevated / Watch</th>
+              <th>Signs of an Aging or Failing Unit</th>
+            </tr>
+          </thead>
+          <tbody id="benchmarksBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      Local offline dashboard &bull; Safety reminder: Shelly Plug US Gen4 is rated for 120V, 15A / 1800W max. Avoid unattended continuous 1500W space heaters.
+    </footer>
+  </div>
+
+  <!-- Save Checkpoint Modal (replaces window.prompt for Electron compatibility) -->
+  <div id="checkpointModalBackdrop" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="checkpointModalTitle">
+      <h3 id="checkpointModalTitle">Save Checkpoint</h3>
+      <p id="checkpointModalSub" class="modal-sub">Save a snapshot without resetting the Shelly counter or switching appliances.</p>
+      <div class="field">
+        <label for="checkpointNoteInput">Note (optional)</label>
+        <input id="checkpointNoteInput" type="text" placeholder="e.g. Mid-week check, after defrosting">
+      </div>
+      <div class="modal-actions">
+        <button id="checkpointCancelBtn" type="button" class="secondary">Cancel</button>
+        <button id="checkpointConfirmBtn" type="button">Save Checkpoint</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Save Reading & Switch Modal -->
+  <div id="switchModalBackdrop" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="switchModalTitle">
+      <h3 id="switchModalTitle">Save Reading &amp; Switch Appliance</h3>
+      <p id="switchModalSub" class="modal-sub">Save the current test run and choose the next appliance. WattCheck pauses before starting the next reading so moving the plug adds zero overlap.</p>
+
+      <div id="modalRunSummary" class="modal-summary">--</div>
+
+      <div class="field">
+        <label for="modalRunNote">Note for this saved run (optional)</label>
+        <input id="modalRunNote" type="text" placeholder="e.g. Before cleaning coils, winter test">
+      </div>
+
+      <label class="modal-check">
+        <input id="modalWaitForMoveCheck" type="checkbox" checked>
+        <span>
+          <strong>Wait until I move the plug (zero overlap)</strong><br>
+          <span style="color: var(--muted); font-size: 0.82rem;">Recommended. Recording starts automatically at 0 Wh once the plug is unplugged and plugged back into the next appliance.</span>
+        </span>
+      </label>
+
+      <div class="field">
+        <label for="modalNextSelect">Next Appliance to Monitor</label>
+        <select id="modalNextSelect"></select>
+      </div>
+
+      <div id="modalNewFields" class="modal-new-fields">
+        <div class="field">
+          <label for="modalNewName">Next Appliance Name</label>
+          <input id="modalNewName" type="text" placeholder="e.g. Basement Freezer">
+        </div>
+        <div class="field" style="margin-bottom: 0;">
+          <label for="modalNewCategory">Category</label>
+          <select id="modalNewCategory">
+            <option value="Refrigerator">Refrigerator</option>
+            <option value="Freezer">Freezer</option>
+            <option value="Dehumidifier">Dehumidifier</option>
+            <option value="Window AC">Window AC</option>
+            <option value="Space Heater">Space Heater</option>
+            <option value="TV / Entertainment">TV / Entertainment</option>
+            <option value="Computer / Office">Computer / Office</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="modalCancelBtn" type="button" class="secondary">Cancel</button>
+        <button id="modalConfirmBtn" type="button">Confirm Save, Reset &amp; Switch</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const ADD_NEW_VALUE = '__NEW__';
+      const NONE_VALUE = '__NONE__';
+
+      const BENCHMARKS = {
+        Refrigerator: {
+          normalMin: 1.0, normalMax: 2.0, elevatedMax: 3.0,
+          signs: 'Dusty condenser coils, worn door gasket, defrost heater stuck on, or tired compressor running constantly.'
+        },
+        Freezer: {
+          normalMin: 0.8, normalMax: 1.8, elevatedMax: 2.8,
+          signs: 'Heavy frost buildup, poor door seal, warm garage/ambient room, or failing thermostat.'
+        },
+        Dehumidifier: {
+          normalMin: 2.5, normalMax: 6.0, elevatedMax: 9.0,
+          signs: 'Dirty air filter, very damp basement keeping compressor on 24/7, or low refrigerant.'
+        },
+        'Window AC': {
+          normalMin: 3.0, normalMax: 8.0, elevatedMax: 12.0,
+          signs: 'Clogged filter, blocked exterior coils, poorly insulated window gap, or failing fan/compressor.'
+        },
+        'Desktop / Gaming PC': {
+          normalMin: 1.0, normalMax: 4.0, elevatedMax: 6.5,
+          signs: 'Sleep mode disabled, background mining/updates, or high idle draw from power supply.'
+        },
+        'Computer / Office': {
+          normalMin: 0.5, normalMax: 3.0, elevatedMax: 5.0,
+          signs: 'Monitors/PC never entering sleep mode, laser printers staying warm, or aging UPS.'
+        },
+        'TV / Entertainment': {
+          normalMin: 0.2, normalMax: 1.0, elevatedMax: 1.8,
+          signs: 'Older plasma TVs, cable boxes/game consoles left on, or instant-on standby modes.'
+        },
+        'Space Heater': {
+          normalMin: 4.0, normalMax: 12.0, elevatedMax: 18.0,
+          signs: 'Almost all electric resistance heaters draw ~1500W on high. Avoid unattended use on smart plugs.'
+        }
+      };
+
+      const BENCHMARK_ROWS = [
+        'Refrigerator',
+        'Freezer',
+        'Dehumidifier',
+        'Window AC',
+        'Desktop / Gaming PC',
+        'TV / Entertainment',
+        'Space Heater'
+      ];
+
+      const RESET_REASONS = {
+        1: 'Power-on (plugged in)',
+        2: 'Unknown / external reset',
+        3: 'Software reboot',
+        4: 'Panic / crash reset',
+        5: 'Interrupt watchdog reset',
+        6: 'Task watchdog reset',
+        7: 'Watchdog reset',
+        8: 'Deep sleep wake',
+        9: 'Brownout (low voltage dip)',
+        10: 'SDIO reset'
+      };
+
+      // DOM elements
+      const ipInput = document.getElementById('ipInput');
+      const manualPlugName = document.getElementById('manualPlugName');
+      const addManualPlugBtn = document.getElementById('addManualPlugBtn');
+      const findPlugsBtn = document.getElementById('findPlugsBtn');
+      const closeFinderBtn = document.getElementById('closeFinderBtn');
+      const scanPlugsBtn = document.getElementById('scanPlugsBtn');
+      const scanStatusText = document.getElementById('scanStatusText');
+      const plugFinderPanel = document.getElementById('plugFinderPanel');
+      const discoveredPlugsList = document.getElementById('discoveredPlugsList');
+      const activePlugSummary = document.getElementById('activePlugSummary');
+      const moveBanner = document.getElementById('moveBanner');
+      const moveBannerText = document.getElementById('moveBannerText');
+      const startNowBtn = document.getElementById('startNowBtn');
+      const coverageBadge = document.getElementById('coverageBadge');
+      const rateInput = document.getElementById('rateInput');
+      const demandRateInput = document.getElementById('demandRateInput');
+      const genWattsInput = document.getElementById('genWattsInput');
+      const batteryWhInput = document.getElementById('batteryWhInput');
+      const genRuntimeLabel = document.getElementById('genRuntimeLabel');
+      const genSelectEasyBtn = document.getElementById('genSelectEasyBtn');
+      const genClearBtn = document.getElementById('genClearBtn');
+      const genLoadLabel = document.getElementById('genLoadLabel');
+      const genCapEcho = document.getElementById('genCapEcho');
+      const genStatusPill = document.getElementById('genStatusPill');
+      const genBarFill = document.getElementById('genBarFill');
+      const genPriorityBody = document.getElementById('genPriorityBody');
+      const refreshBtn = document.getElementById('refreshBtn');
+      const autoRefreshBox = document.getElementById('autoRefresh');
+      const connPill = document.getElementById('connPill');
+      const errorBanner = document.getElementById('errorBanner');
+      const statusBanner = document.getElementById('statusBanner');
+      const shortTestBanner = document.getElementById('shortTestBanner');
+
+      const activeSelect = document.getElementById('activeSelect');
+      const activeMetaBadge = document.getElementById('activeMetaBadge');
+      const inlineNewBox = document.getElementById('inlineNewBox');
+      const inlineNewForm = document.getElementById('inlineNewForm');
+      const cancelNewBtn = document.getElementById('cancelNewBtn');
+      const saveSwitchBtn = document.getElementById('saveSwitchBtn');
+      const checkpointBtn = document.getElementById('checkpointBtn');
+
+      const compareBox = document.getElementById('compareBox');
+      const compareTitle = document.getElementById('compareTitle');
+      const compareBadge = document.getElementById('compareBadge');
+      const compareGrid = document.getElementById('compareGrid');
+      const compareHint = document.getElementById('compareHint');
+
+      const historyPanel = document.getElementById('historyPanel');
+      const historyTitle = document.getElementById('historyTitle');
+      const historyMeta = document.getElementById('historyMeta');
+      const historyBody = document.getElementById('historyBody');
+      const historyConnectBtn = document.getElementById('historyConnectBtn');
+      const historyDeleteAppBtn = document.getElementById('historyDeleteAppBtn');
+      const historyCloseBtn = document.getElementById('historyCloseBtn');
+
+      const modalBackdrop = document.getElementById('switchModalBackdrop');
+      const modalSub = document.getElementById('switchModalSub');
+      const modalRunSummary = document.getElementById('modalRunSummary');
+      const modalRunNote = document.getElementById('modalRunNote');
+      const modalWaitForMoveCheck = document.getElementById('modalWaitForMoveCheck');
+      const modalNextSelect = document.getElementById('modalNextSelect');
+      const modalNewFields = document.getElementById('modalNewFields');
+      const modalNewName = document.getElementById('modalNewName');
+      const modalNewCategory = document.getElementById('modalNewCategory');
+      const modalCancelBtn = document.getElementById('modalCancelBtn');
+      const modalConfirmBtn = document.getElementById('modalConfirmBtn');
+
+      const checkpointModalBackdrop = document.getElementById('checkpointModalBackdrop');
+      const checkpointModalSub = document.getElementById('checkpointModalSub');
+      const checkpointNoteInput = document.getElementById('checkpointNoteInput');
+      const checkpointCancelBtn = document.getElementById('checkpointCancelBtn');
+      const checkpointConfirmBtn = document.getElementById('checkpointConfirmBtn');
+
+      let appData = {
+        activeApplianceId: null,
+        activeDeviceId: null,
+        activeSession: null,
+        settings: { ip: '', ratePerKwh: 0.15, demandRatePerKw: 0, generatorWatts: 4000, batteryWh: 4096 },
+        devices: [],
+        appliances: []
+      };
+      let latestStatus = null;
+      let selectedHistoryId = null;
+      let sessionPeakWatts = 0;
+      const genCheckedIds = new Set();
+      let timerId = null;
+      let settingsTimer = null;
+
+      const SURGE_CATEGORIES = new Set(['Refrigerator', 'Freezer', 'Dehumidifier', 'Window AC']);
+
+      function getActiveDevice() {
+        if (!appData.activeDeviceId) return null;
+        return (appData.devices || []).find((d) => d.id === appData.activeDeviceId) || null;
+      }
+
+      function getIp() {
+        const dev = getActiveDevice();
+        if (dev && dev.lastIp) return dev.lastIp;
+        if (dev && dev.hostname) return dev.hostname;
+        return (ipInput.value || appData.settings?.ip || '').trim();
+      }
+
+      function getRate() {
+        const val = parseFloat(rateInput.value);
+        return Number.isFinite(val) && val >= 0 ? val : 0.15;
+      }
+
+      function getDemandRate() {
+        const val = parseFloat(demandRateInput.value);
+        return Number.isFinite(val) && val >= 0 ? val : 0;
+      }
+
+      function getCoverageLabel(durationSec) {
+        if (durationSec < 3600) return { label: 'Preliminary', cls: 'warn' };
+        if (durationSec < 43200) return { label: 'Limited sample', cls: 'warn' };
+        if (durationSec < 86400) return { label: 'Partial day', cls: 'neutral' };
+        if (durationSec < 604800) return { label: 'Full-day coverage', cls: 'ok' };
+        return { label: 'Weekly coverage', cls: 'ok' };
+      }
+
+      function getSessionMetrics(status) {
+        const sw = status['switch:0'] || {};
+        const sys = status.sys || {};
+        const meterWh = Number(sw.aenergy?.total || 0);
+        const meterUptimeSec = Number(sys.uptime || 0);
+        const active = getActiveAppliance();
+        const session = appData.activeSession;
+
+        if (session && active && session.applianceId === active.id && session.status === 'recording' && Number.isFinite(session.baselineWh)) {
+          const resetDetected = Boolean(session.resetDetected || meterWh < session.baselineWh);
+          const sessionWh = resetDetected ? meterWh : Math.max(0, meterWh - session.baselineWh);
+          const startedMs = session.startedAt ? Date.parse(session.startedAt) : NaN;
+          const elapsedSec = Number.isFinite(startedMs) ? Math.max(0, Math.floor((Date.now() - startedMs) / 1000)) : meterUptimeSec;
+          return {
+            sessionWh,
+            meterWh,
+            durationSec: elapsedSec > 0 ? elapsedSec : meterUptimeSec,
+            meterUptimeSec,
+            isVirtual: true,
+            waitingForMove: false,
+            resetDetected,
+          };
+        }
+
+        if (session && active && session.applianceId === active.id && session.status === 'waiting_for_move') {
+          return {
+            sessionWh: 0,
+            meterWh,
+            durationSec: 0,
+            meterUptimeSec,
+            isVirtual: true,
+            waitingForMove: true,
+            resetDetected: false,
+          };
+        }
+
+        return {
+          sessionWh: meterWh,
+          meterWh,
+          durationSec: meterUptimeSec,
+          meterUptimeSec,
+          isVirtual: false,
+          waitingForMove: false,
+          resetDetected: false,
+        };
+      }
+
+      function getGeneratorWatts() {
+        const val = parseFloat(genWattsInput.value);
+        return Number.isFinite(val) && val > 0 ? val : 4000;
+      }
+
+      function getBatteryWh() {
+        const val = parseFloat(batteryWhInput.value);
+        return Number.isFinite(val) && val > 0 ? val : 4096;
+      }
+
+      function getGenRating(avgWatts) {
+        if (avgWatts < 150) return { label: 'Easy — Run Anytime', cls: 'ok' };
+        if (avgWatts <= 500) return { label: 'Moderate — Watch Load', cls: 'warn' };
+        return { label: 'Heavy — Avoid / Rotate', cls: 'bad' };
+      }
+
+      function getActiveAppliance() {
+        if (!appData.activeApplianceId) return null;
+        return appData.appliances.find((a) => a.id === appData.activeApplianceId) || null;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatDuration(sec) {
+        const total = Math.max(0, Math.floor(sec || 0));
+        const d = Math.floor(total / 86400);
+        const h = Math.floor((total % 86400) / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const parts = [];
+        if (d > 0) parts.push(`${d}d`);
+        if (h > 0 || d > 0) parts.push(`${h}h`);
+        parts.push(`${m}m`);
+        if (d === 0) parts.push(`${s}s`);
+        return parts.join(' ');
+      }
+
+      /** Formats an actual dollar cost, showing 3 decimals for amounts under $0.10. */
+      function formatCost(dollars) {
+        if (!Number.isFinite(dollars) || dollars <= 0) return '$0.00';
+        if (dollars < 0.10) return `$${dollars.toFixed(3)}`;
+        return `$${dollars.toFixed(2)}`;
+      }
+
+      /** Formats an average hourly electricity cost to 4 decimal places. */
+      function formatHourlyCost(dollarsPerHour) {
+        if (!Number.isFinite(dollarsPerHour) || dollarsPerHour <= 0) return '$0.0000/hr';
+        return `$${dollarsPerHour.toFixed(4)}/hr`;
+      }
+
+      function formatDate(iso) {
+        if (!iso) return '--';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function formatBytes(bytes) {
+        if (!Number.isFinite(bytes)) return '--';
+        if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        return `${(bytes / 1024).toFixed(0)} KB`;
+      }
+
+      function decodeRssi(rssi) {
+        if (!Number.isFinite(rssi)) return 'Unknown';
+        if (rssi >= -50) return 'Excellent';
+        if (rssi >= -60) return 'Good';
+        if (rssi >= -70) return 'Fair';
+        return 'Weak';
+      }
+
+      function calcDailyKwh(totalWh, uptimeSec) {
+        if (!Number.isFinite(totalWh) || !Number.isFinite(uptimeSec) || uptimeSec < 1) return 0;
+        return (totalWh / 1000) / (uptimeSec / 86400);
+      }
+
+      function evaluateHealth(category, dailyKwh) {
+        const bench = BENCHMARKS[category];
+        if (!bench) return { label: 'Informational', cls: 'neutral' };
+        if (dailyKwh <= bench.normalMax) return { label: 'Normal', cls: 'ok' };
+        if (dailyKwh <= bench.elevatedMax) return { label: 'Elevated', cls: 'warn' };
+        return { label: 'High — Inspect', cls: 'bad' };
+      }
+
+      /** Computes delta badge comparing current daily kWh against previous daily kWh. */
+      function compareDelta(currDaily, prevDaily) {
+        if (!Number.isFinite(prevDaily) || prevDaily <= 0.0001) {
+          return { pct: 0, label: 'Baseline', cls: 'neutral', detail: 'No previous usage to compare.' };
+        }
+        const pct = ((currDaily - prevDaily) / prevDaily) * 100;
+        if (pct > 5) {
+          return { pct, label: `+${pct.toFixed(0)}% Worse`, cls: 'bad', detail: `+${pct.toFixed(1)}% higher than previous run (getting worse)` };
+        }
+        if (pct < -5) {
+          return { pct, label: `${pct.toFixed(0)}% Better`, cls: 'ok', detail: `${Math.abs(pct).toFixed(1)}% lower than previous run (improved)` };
+        }
+        const sign = pct >= 0 ? '+' : '';
+        return { pct, label: 'Stable (±5%)', cls: 'neutral', detail: `${sign}${pct.toFixed(1)}% difference (within ±5% normal variation)` };
+      }
+
+      function showBanner(el, msg) {
+        if (!msg) {
+          el.classList.remove('show');
+          el.textContent = '';
+          return;
+        }
+        el.textContent = msg;
+        el.classList.add('show');
+      }
+
+      function flashStatus(msg) {
+        showBanner(statusBanner, msg);
+        setTimeout(() => showBanner(statusBanner, ''), 5500);
+      }
+
+      function makeCarePill(level, label) {
+        if (level === 'high') return `<span class="pill ok">${label}</span>`;
+        if (level === 'med') return `<span class="pill warn">${label}</span>`;
+        return `<span class="pill neutral">${label}</span>`;
+      }
+
+      async function apiRequest(url, options) {
+        const res = await fetch(url, { cache: 'no-store', ...options });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        return json;
+      }
+
+      function scheduleSettingsSave() {
+        if (settingsTimer) clearTimeout(settingsTimer);
+        settingsTimer = setTimeout(async () => {
+          try {
+            await apiRequest('/api/settings', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ip: getIp(),
+                ratePerKwh: getRate(),
+                demandRatePerKw: getDemandRate(),
+                generatorWatts: getGeneratorWatts(),
+                batteryWh: getBatteryWh(),
+              }),
+            });
+          } catch (err) {
+            console.error('Failed to save settings:', err);
+          }
+        }, 400);
+      }
+
+      function populateActiveSelect() {
+        const current = appData.activeApplianceId || NONE_VALUE;
+        const opts = [
+          `<option value="${NONE_VALUE}">— Select an appliance —</option>`,
+          ...appData.appliances.map((a) => {
+            const count = a.runs.length;
+            const suffix = count === 0 ? 'no past runs' : `${count} past run${count === 1 ? '' : 's'}`;
+            return `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${suffix})</option>`;
+          }),
+          `<option value="${ADD_NEW_VALUE}">+ Add New Appliance...</option>`,
+        ];
+        activeSelect.innerHTML = opts.join('');
+        activeSelect.value = appData.appliances.some((a) => a.id === current) ? current : NONE_VALUE;
+
+        const active = getActiveAppliance();
+        if (active) {
+          const n = active.runs.length;
+          activeMetaBadge.className = 'pill ok';
+          activeMetaBadge.textContent = `${active.category} • ${n} saved run${n === 1 ? '' : 's'}`;
+        } else {
+          activeMetaBadge.className = 'pill neutral';
+          activeMetaBadge.textContent = 'No appliance selected';
+        }
+      }
+
+      function renderLiveComparison() {
+        const active = getActiveAppliance();
+        if (!active || active.runs.length === 0 || !latestStatus) {
+          compareBox.classList.remove('show');
+          return;
+        }
+
+        const sw = latestStatus['switch:0'] || {};
+        const sys = latestStatus.sys || {};
+        const aenergy = sw.aenergy || {};
+        const uptimeSec = Number(sys.uptime || 0);
+        const totalWh = Number(aenergy.total || 0);
+        const currDaily = calcDailyKwh(totalWh, uptimeSec);
+        const rate = getRate();
+
+        const lastRun = active.runs[active.runs.length - 1];
+        const prevDaily = calcDailyKwh(lastRun.totalWh, lastRun.uptimeSec);
+        const prevMo = prevDaily * 30 * rate;
+        const currMo = currDaily * 30 * rate;
+        const diff = compareDelta(currDaily, prevDaily);
+
+        compareBox.classList.add('show');
+        compareTitle.textContent = `${active.name}: Live vs. Previous Run (${formatDate(lastRun.capturedAt)})`;
+
+        if (uptimeSec < 60) {
+          compareBadge.className = 'pill neutral';
+          compareBadge.textContent = 'Waiting for 1+ min';
+        } else {
+          compareBadge.className = `pill ${diff.cls}`;
+          compareBadge.textContent = diff.cls === 'bad'
+            ? `+${diff.pct.toFixed(0)}% Higher (Getting Worse)`
+            : diff.cls === 'ok'
+              ? `${diff.pct.toFixed(0)}% Lower (Improved)`
+              : `Within ±5% (Stable)`;
+        }
+
+        compareGrid.innerHTML = `
+          <div class="compare-stat">
+            <div class="label">Previous Saved Run</div>
+            <div class="val">${prevDaily.toFixed(2)} kWh/d</div>
+            <div class="sub">$${prevMo.toFixed(2)}/mo &bull; ${formatDuration(lastRun.uptimeSec)}</div>
+          </div>
+          <div class="compare-stat">
+            <div class="label">Current Live Projection</div>
+            <div class="val">${uptimeSec >= 60 ? `${currDaily.toFixed(2)} kWh/d` : '--'}</div>
+            <div class="sub">${uptimeSec >= 60 ? `$${currMo.toFixed(2)}/mo • ${formatDuration(uptimeSec)}` : 'Need 1+ minute of runtime'}</div>
+          </div>
+          <div class="compare-stat">
+            <div class="label">Difference</div>
+            <div class="val">${uptimeSec >= 60 ? `${currDaily - prevDaily >= 0 ? '+' : ''}${(currDaily - prevDaily).toFixed(2)} kWh/d` : '--'}</div>
+            <div class="sub">${uptimeSec >= 60 ? `${currMo - prevMo >= 0 ? '+' : '-'}$${Math.abs(currMo - prevMo).toFixed(2)}/mo` : '—'}</div>
+          </div>
+        `;
+
+        if (uptimeSec < 43200) {
+          compareHint.textContent = `Early estimate (${formatDuration(uptimeSec)} so far) — comparison will be most accurate after 24+ hours of monitoring.`;
+        } else {
+          compareHint.textContent = diff.detail;
+        }
+      }
+
+      function renderBenchmarks() {
+        const rate = getRate();
+        document.getElementById('benchRateEcho').textContent = `$${rate.toFixed(4)}`;
+        document.getElementById('benchmarksBody').innerHTML = BENCHMARK_ROWS.map((name) => {
+          const b = BENCHMARKS[name];
+          const minCost = (b.normalMin * 30 * rate).toFixed(2);
+          const maxCost = (b.normalMax * 30 * rate).toFixed(2);
+          return `
+            <tr>
+              <td><strong>${escapeHtml(name)}</strong></td>
+              <td class="mono">${b.normalMin.toFixed(1)} – ${b.normalMax.toFixed(1)} kWh/day</td>
+              <td class="mono">$${minCost} – $${maxCost}</td>
+              <td class="mono">&gt; ${b.normalMax.toFixed(1)} kWh/day (high &gt; ${b.elevatedMax.toFixed(1)})</td>
+              <td>${escapeHtml(b.signs)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderAppliancesTable() {
+        const tbody = document.getElementById('appliancesBody');
+        if (!appData.appliances.length) {
+          tbody.innerHTML = '<tr><td colspan="10" class="empty-state">No appliances tracked yet. Select "+ Add New Appliance..." above to get started.</td></tr>';
+          return;
+        }
+
+        const rate = getRate();
+        const rows = appData.appliances.map((a) => {
+          const runs = a.runs || [];
+          const latest = runs.length ? runs[runs.length - 1] : null;
+          const prev = runs.length >= 2 ? runs[runs.length - 2] : null;
+          const latestDaily = latest ? calcDailyKwh(latest.totalWh, latest.uptimeSec) : null;
+          const prevDaily = prev ? calcDailyKwh(prev.totalWh, prev.uptimeSec) : null;
+          const latestKwh = latest ? (Number(latest.totalWh) || 0) / 1000 : null;
+          const testCost = latestKwh !== null ? latestKwh * rate : null;
+          const avgHourlyCost = latest && latest.uptimeSec >= 60 ? testCost / (latest.uptimeSec / 3600) : null;
+          const monthlyCost = latestDaily !== null ? latestDaily * 30 * rate : null;
+          const trend = latestDaily !== null && prevDaily !== null
+            ? compareDelta(latestDaily, prevDaily)
+            : latestDaily !== null
+              ? { label: '1st Test', cls: 'neutral' }
+              : { label: 'No runs', cls: 'neutral' };
+          const verdict = latestDaily !== null
+            ? evaluateHealth(a.category, latestDaily)
+            : { label: 'Pending', cls: 'neutral' };
+          return { a, latest, prev, latestDaily, prevDaily, testCost, avgHourlyCost, monthlyCost, trend, verdict };
+        });
+
+        rows.sort((x, y) => (y.monthlyCost ?? -1) - (x.monthlyCost ?? -1));
+
+        tbody.innerHTML = rows.map((r) => {
+          const isActive = r.a.id === appData.activeApplianceId;
+          const isSelected = r.a.id === selectedHistoryId;
+          const testCostCell = r.testCost !== null
+            ? `<strong>${formatCost(r.testCost)}</strong><div style="font-size:0.75rem; color:var(--muted);">${formatDuration(r.latest.uptimeSec)}</div>`
+            : '—';
+          return `
+            <tr class="clickable ${isSelected ? 'selected-row' : ''}" data-app-row="${escapeHtml(r.a.id)}">
+              <td>
+                <strong>${escapeHtml(r.a.name)}</strong>
+                ${isActive ? ' <span class="pill ok" style="font-size:0.7rem; padding:2px 7px;">Active</span>' : ''}
+              </td>
+              <td>${escapeHtml(r.a.category)}</td>
+              <td class="mono">${r.a.runs.length}</td>
+              <td class="mono">${testCostCell}</td>
+              <td class="mono">${r.avgHourlyCost !== null ? formatHourlyCost(r.avgHourlyCost) : '—'}</td>
+              <td class="mono">${r.latestDaily !== null ? `${r.latestDaily.toFixed(2)} kWh/d` : '—'}</td>
+              <td><span class="pill ${r.trend.cls}">${escapeHtml(r.trend.label)}</span></td>
+              <td class="mono">${r.monthlyCost !== null ? `<strong>$${r.monthlyCost.toFixed(2)}</strong>` : '—'}</td>
+              <td><span class="pill ${r.verdict.cls}">${escapeHtml(r.verdict.label)}</span></td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="secondary small" data-history-id="${escapeHtml(r.a.id)}">History</button>
+                <button type="button" class="small" data-connect-id="${escapeHtml(r.a.id)}">Connect</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        tbody.querySelectorAll('tr[data-app-row]').forEach((tr) => {
+          tr.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            openHistory(tr.getAttribute('data-app-row'));
+          });
+        });
+
+        tbody.querySelectorAll('button[data-history-id]').forEach((btn) => {
+          btn.addEventListener('click', () => openHistory(btn.getAttribute('data-history-id')));
+        });
+
+        tbody.querySelectorAll('button[data-connect-id]').forEach((btn) => {
+          btn.addEventListener('click', () => setActiveAppliance(btn.getAttribute('data-connect-id')));
+        });
+      }
+
+      function openHistory(applianceId) {
+        selectedHistoryId = applianceId;
+        renderAppliancesTable();
+        renderHistoryPanel();
+      }
+
+      function renderHistoryPanel() {
+        if (!selectedHistoryId) {
+          historyPanel.classList.remove('show');
+          return;
+        }
+        const appliance = appData.appliances.find((a) => a.id === selectedHistoryId);
+        if (!appliance) {
+          selectedHistoryId = null;
+          historyPanel.classList.remove('show');
+          return;
+        }
+
+        historyPanel.classList.add('show');
+        historyTitle.textContent = `${appliance.name} — Run History`;
+        historyMeta.textContent = `${appliance.category} • ${appliance.runs.length} saved run${appliance.runs.length === 1 ? '' : 's'}${appliance.notes ? ` • ${appliance.notes}` : ''}`;
+
+        if (!appliance.runs.length) {
+          historyBody.innerHTML = '<tr><td colspan="11" class="empty-state">No saved runs yet for this appliance.</td></tr>';
+          return;
+        }
+
+        const rate = getRate();
+        historyBody.innerHTML = appliance.runs.map((run, idx) => {
+          const totalKwh = (Number(run.totalWh) || 0) / 1000;
+          const testCost = totalKwh * rate;
+          const avgHourlyCost = run.uptimeSec >= 60 ? testCost / (run.uptimeSec / 3600) : null;
+          const dailyKwh = calcDailyKwh(run.totalWh, run.uptimeSec);
+          const moCost = dailyKwh * 30 * rate;
+          let changeBadge = '<span class="pill neutral">Baseline</span>';
+          if (idx > 0) {
+            const prev = appliance.runs[idx - 1];
+            const prevDaily = calcDailyKwh(prev.totalWh, prev.uptimeSec);
+            const diff = compareDelta(dailyKwh, prevDaily);
+            changeBadge = `<span class="pill ${diff.cls}">${escapeHtml(diff.label)}</span>`;
+          }
+          return `
+            <tr>
+              <td class="mono">#${idx + 1}</td>
+              <td>${escapeHtml(formatDate(run.capturedAt))}</td>
+              <td class="mono">${formatDuration(run.uptimeSec)}</td>
+              <td class="mono">${totalKwh.toFixed(3)} kWh</td>
+              <td class="mono"><strong>${formatCost(testCost)}</strong></td>
+              <td class="mono">${avgHourlyCost !== null ? formatHourlyCost(avgHourlyCost) : '—'}</td>
+              <td class="mono">${dailyKwh.toFixed(2)} kWh/d</td>
+              <td class="mono">$${moCost.toFixed(2)}</td>
+              <td>${changeBadge}</td>
+              <td>${escapeHtml(run.notes || '—')}</td>
+              <td><button type="button" class="secondary small" data-del-run="${escapeHtml(run.id)}">Delete</button></td>
+            </tr>
+          `;
+        }).join('');
+
+        historyBody.querySelectorAll('button[data-del-run]').forEach((btn) => {
+          btn.addEventListener('click', () => deleteRun(appliance.id, btn.getAttribute('data-del-run')));
+        });
+      }
+
+      function renderStatus(data) {
+        latestStatus = data;
+        const ip = getIp();
+        document.querySelectorAll('.ip-echo').forEach((el) => { el.textContent = ip; });
+
+        const sw = data['switch:0'] || {};
+        const sys = data.sys || {};
+        const wifi = data.wifi || {};
+        const temp = sw.temperature || {};
+        const aenergy = sw.aenergy || {};
+
+        const liveWatts = Number(sw.apower || 0);
+        const voltage = Number(sw.voltage || 0);
+        const current = Number(sw.current || 0);
+        const freq = Number(sw.freq || 0);
+        const metrics = getSessionMetrics(data);
+        const totalWh = metrics.sessionWh;
+        const totalKwh = totalWh / 1000;
+        const uptimeSec = metrics.durationSec;
+        const uptimeHours = uptimeSec / 3600;
+        const rate = getRate();
+        const demandRate = getDemandRate();
+        const demandImpactCost = (liveWatts / 1000) * demandRate;
+
+        // Track highest watts seen (live + Shelly's last 3 by_minute mWh readings)
+        const byMin = Array.isArray(aenergy.by_minute) ? aenergy.by_minute : [];
+        const byMinWatts = byMin.map((mWh) => (Number(mWh || 0) / 1000) * 60);
+        const recentMaxW = Math.max(liveWatts, ...byMinWatts, 0);
+        if (recentMaxW > sessionPeakWatts) {
+          sessionPeakWatts = recentMaxW;
+        }
+
+        const relayPill = document.getElementById('relayPill');
+        relayPill.textContent = sw.output ? 'ON' : 'OFF';
+        relayPill.className = `pill ${sw.output ? 'ok' : 'bad'}`;
+
+        document.getElementById('liveWatts').textContent = `${liveWatts.toFixed(1)} W`;
+        document.getElementById('liveAmps').textContent = `${current.toFixed(2)} A • ${voltage.toFixed(1)} V`;
+        document.getElementById('demandImpact').textContent =
+          `Peak demand impact: +$${demandImpactCost.toFixed(2)} if running during peak hour ($${demandRate.toFixed(2)}/kW).`;
+
+        const testCost = totalKwh * rate;
+        const avgHourlyText = uptimeSec >= 60 ? ` (${formatHourlyCost(testCost / (uptimeSec / 3600))})` : '';
+        document.getElementById('totalWh').textContent = `${totalWh.toFixed(2)} Wh`;
+        document.getElementById('totalKwh').textContent = metrics.waitingForMove
+          ? `Paused — move plug to start at 0 Wh (meter: ${metrics.meterWh.toFixed(1)} Wh)`
+          : `${totalKwh.toFixed(3)} kWh • Test cost: ${formatCost(testCost)}${avgHourlyText}`;
+
+        document.getElementById('uptimeHuman').textContent = metrics.waitingForMove ? 'Waiting' : formatDuration(uptimeSec);
+        document.getElementById('uptimeHours').textContent = metrics.waitingForMove
+          ? 'Will start automatically when plug reconnects'
+          : `${uptimeHours.toFixed(2)} hours (${uptimeSec.toLocaleString()} sec)`;
+
+        if (!metrics.waitingForMove && uptimeSec >= 60) {
+          const dailyKwh = calcDailyKwh(totalWh, uptimeSec);
+          const monthlyKwh = dailyKwh * 30;
+          const monthlyCost = monthlyKwh * rate;
+          const cov = getCoverageLabel(uptimeSec);
+          coverageBadge.textContent = cov.label;
+          coverageBadge.className = `pill ${cov.cls}`;
+          document.getElementById('projMonthCost').textContent = `$${monthlyCost.toFixed(2)} / mo`;
+          document.getElementById('projDailyKwh').textContent = `${dailyKwh.toFixed(2)} kWh/day • ${monthlyKwh.toFixed(1)} kWh/mo`;
+        } else {
+          coverageBadge.textContent = metrics.waitingForMove ? 'Paused' : 'Preliminary';
+          coverageBadge.className = 'pill neutral';
+          document.getElementById('projMonthCost').textContent = metrics.waitingForMove ? 'Paused' : 'Need 1+ min';
+          document.getElementById('projDailyKwh').textContent = metrics.waitingForMove ? 'Move plug to begin recording' : 'Waiting for more runtime...';
+        }
+
+        if (metrics.resetDetected) {
+          showBanner(
+            shortTestBanner,
+            'The Shelly plug energy counter dropped unexpectedly during this session (possible hardware reset). Previous history is preserved; consider saving this run.'
+          );
+        } else if (!metrics.waitingForMove && uptimeSec > 0 && uptimeSec < 43200) {
+          showBanner(
+            shortTestBanner,
+            `Short test (${formatDuration(uptimeSec)}) — let cycling appliances like fridges, freezers, or dehumidifiers run 24+ hours for an accurate daily average.`
+          );
+        } else {
+          showBanner(shortTestBanner, '');
+        }
+
+        const active = getActiveAppliance();
+        if (metrics.waitingForMove && active) {
+          moveBanner.style.display = 'flex';
+          moveBannerText.textContent = `Ready to move plug for "${active.name}" — unplug it from the old appliance and plug it into "${active.name}". Recording will start automatically at 0 Wh once it reconnects.`;
+        } else {
+          moveBanner.style.display = 'none';
+        }
+
+        renderLiveComparison();
+
+        // Main Plug Page decoder
+        const mainRows = [
+          {
+            field: 'W (apower)',
+            value: `${liveWatts.toFixed(1)} W`,
+            meaning: 'Instantaneous power draw right now. Cycles up when a compressor/motor runs and drops near 0 W when idle.',
+            care: makeCarePill('high', 'Useful live')
+          },
+          {
+            field: '→ Wh (aenergy.total)',
+            value: `${totalWh.toFixed(3)} Wh (${totalKwh.toFixed(3)} kWh)`,
+            meaning: 'Total energy consumed since you last reset the counter. Divide Wh by 1,000 to get kWh (the unit on your electric bill).',
+            care: makeCarePill('high', 'Main metric')
+          },
+          {
+            field: 'V (voltage)',
+            value: `${voltage.toFixed(1)} V`,
+            meaning: 'Wall outlet voltage. Normal US household outlets sit between ~114 V and 126 V.',
+            care: makeCarePill('low', 'Ignore if normal')
+          },
+          {
+            field: 'A (current)',
+            value: `${current.toFixed(3)} A`,
+            meaning: 'Electrical current flowing right now. Your plug is rated for 15.0 A max.',
+            care: makeCarePill('low', 'Safety check')
+          },
+          {
+            field: 'Hz (freq)',
+            value: `${freq.toFixed(2)} Hz`,
+            meaning: 'AC grid frequency. Always very close to 60.0 Hz in North America.',
+            care: makeCarePill('low', 'Ignore')
+          }
+        ];
+
+        document.getElementById('mainDecoderBody').innerHTML = mainRows.map((r) => `
+          <tr>
+            <td class="mono"><strong>${escapeHtml(r.field)}</strong></td>
+            <td class="mono">${escapeHtml(r.value)}</td>
+            <td>${escapeHtml(r.meaning)}</td>
+            <td>${r.care}</td>
+          </tr>
+        `).join('');
+
+        // System Status decoder
+        const rssi = wifi.rssi;
+        const rssiLabel = decodeRssi(rssi);
+        const resetReasonText = RESET_REASONS[sys.reset_reason] || `Code ${sys.reset_reason}`;
+        const updateInfo = sys.available_updates && sys.available_updates.stable
+          ? `Update available: v${sys.available_updates.stable.version}`
+          : 'Up to date';
+        const tempDisplay = Number.isFinite(temp.tF)
+          ? `${temp.tF.toFixed(1)} °F (${temp.tC.toFixed(1)} °C)`
+          : '--';
+
+        const sysRows = [
+          {
+            field: 'sys.uptime',
+            value: `${uptimeSec.toLocaleString()} s (${formatDuration(uptimeSec)})`,
+            meaning: 'Exact seconds since the plug was last powered on. Resets automatically whenever you unplug and move it.',
+            care: makeCarePill('high', 'Main timer')
+          },
+          {
+            field: 'sys.time',
+            value: sys.time || '--',
+            meaning: 'Current local 24-hour clock synced inside the plug (used for schedules if you ever set any).',
+            care: makeCarePill('low', 'Ignore')
+          },
+          {
+            field: 'sys.mac',
+            value: sys.mac || '--',
+            meaning: 'The plug\'s permanent hardware ID. Helpful for spotting it in your router\'s device list.',
+            care: makeCarePill('low', 'Ignore')
+          },
+          {
+            field: 'switch:0.temperature',
+            value: tempDisplay,
+            meaning: 'Internal temperature inside the plug itself (normal when warm to the touch under load).',
+            care: Number.isFinite(temp.tF) && temp.tF > 140
+              ? makeCarePill('med', 'Getting warm')
+              : makeCarePill('low', 'Normal')
+          },
+          {
+            field: 'wifi.rssi',
+            value: Number.isFinite(rssi) ? `${rssi} dBm (${rssiLabel})` : '--',
+            meaning: `Wi-Fi signal strength on "${wifi.ssid || 'your network'}". Closer to 0 is stronger (-40 is great, -80 is weak).`,
+            care: rssiLabel === 'Weak' ? makeCarePill('med', 'Weak signal') : makeCarePill('low', rssiLabel)
+          },
+          {
+            field: 'sys.ram_free / ram_size',
+            value: `${formatBytes(sys.ram_free)} / ${formatBytes(sys.ram_size)}`,
+            meaning: 'Free vs. total working memory inside the plug\'s tiny computer chip.',
+            care: makeCarePill('low', 'Ignore')
+          },
+          {
+            field: 'sys.fs_free / fs_size',
+            value: `${formatBytes(sys.fs_free)} / ${formatBytes(sys.fs_size)}`,
+            meaning: 'Free vs. total internal flash storage space used for settings and firmware.',
+            care: makeCarePill('low', 'Ignore')
+          },
+          {
+            field: 'sys.reset_reason',
+            value: `${sys.reset_reason ?? '--'} — ${resetReasonText}`,
+            meaning: 'Why the plug last restarted. Code 1 simply means you plugged it into the wall.',
+            care: sys.reset_reason === 9 ? makeCarePill('med', 'Power dip') : makeCarePill('low', 'Normal')
+          },
+          {
+            field: 'sys.available_updates',
+            value: updateInfo,
+            meaning: 'Shows whether Shelly has a newer firmware version ready. Optional unless fixing a bug.',
+            care: updateInfo.startsWith('Update') ? makeCarePill('med', 'Optional') : makeCarePill('low', 'Up to date')
+          }
+        ];
+
+        document.getElementById('sysDecoderBody').innerHTML = sysRows.map((r) => `
+          <tr>
+            <td class="mono"><strong>${escapeHtml(r.field)}</strong></td>
+            <td class="mono">${escapeHtml(r.value)}</td>
+            <td>${escapeHtml(r.meaning)}</td>
+            <td>${r.care}</td>
+          </tr>
+        `).join('');
+      }
+
+      function renderGeneratorPlanner() {
+        const capW = getGeneratorWatts();
+        genCapEcho.textContent = Math.round(capW).toLocaleString();
+
+        const tested = appData.appliances
+          .filter((a) => Array.isArray(a.runs) && a.runs.length > 0)
+          .map((a) => {
+            const latest = a.runs[a.runs.length - 1];
+            const uptimeSec = Math.max(Number(latest.uptimeSec) || 0, 1);
+            const totalWh = Number(latest.totalWh) || 0;
+            const avgWatts = totalWh / (uptimeSec / 3600);
+            const peakW = Math.max(Number(latest.peakWatts) || 0, Number(latest.liveWatts) || 0, avgWatts);
+            const dailyKwh = calcDailyKwh(totalWh, uptimeSec);
+            const rating = getGenRating(avgWatts);
+            return { a, avgWatts, peakW, dailyKwh, rating, hasSurge: SURGE_CATEGORIES.has(a.category) };
+          });
+
+        // Clean up deleted appliance IDs from selection set
+        const validIds = new Set(tested.map((t) => t.a.id));
+        for (const id of Array.from(genCheckedIds)) {
+          if (!validIds.has(id)) genCheckedIds.delete(id);
+        }
+
+        // Most efficient (lowest Avg Watts) at #1
+        tested.sort((x, y) => x.avgWatts - y.avgWatts);
+
+        if (!tested.length) {
+          genPriorityBody.innerHTML = '<tr><td colspan="7" class="empty-state">Save at least one appliance test run to build your generator priority list.</td></tr>';
+          genLoadLabel.textContent = '0 W avg • 0 W peak/running';
+          genBarFill.style.width = '0%';
+          genBarFill.className = 'gen-bar-fill';
+          genStatusPill.textContent = 'No tested appliances yet';
+          genStatusPill.className = 'pill neutral';
+          return;
+        }
+
+        genPriorityBody.innerHTML = tested.map((item, idx) => {
+          const checked = genCheckedIds.has(item.a.id) ? 'checked' : '';
+          const surgeHtml = item.hasSurge ? '<span class="surge-tag">&#9889; 2–3&times; startup surge</span>' : '';
+          return `
+            <tr>
+              <td><input type="checkbox" data-gen-id="${escapeHtml(item.a.id)}" ${checked} style="transform: scale(1.15); cursor: pointer;"></td>
+              <td class="mono"><strong>#${idx + 1}</strong></td>
+              <td><strong>${escapeHtml(item.a.name)}</strong>${surgeHtml}</td>
+              <td class="mono">${item.avgWatts.toFixed(1)} W</td>
+              <td class="mono">${item.peakW.toFixed(0)} W</td>
+              <td class="mono">${item.dailyKwh.toFixed(2)} kWh/d</td>
+              <td><span class="pill ${item.rating.cls}">${escapeHtml(item.rating.label)}</span></td>
+            </tr>
+          `;
+        }).join('');
+
+        genPriorityBody.querySelectorAll('input[data-gen-id]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const id = cb.getAttribute('data-gen-id');
+            if (cb.checked) genCheckedIds.add(id);
+            else genCheckedIds.delete(id);
+            updateGenLoadBar(tested, capW);
+          });
+        });
+
+        updateGenLoadBar(tested, capW);
+      }
+
+      function updateGenLoadBar(tested, capW) {
+        let totalAvg = 0;
+        let totalPeak = 0;
+        let checkedCount = 0;
+        for (const item of tested) {
+          if (genCheckedIds.has(item.a.id)) {
+            totalAvg += item.avgWatts;
+            totalPeak += item.peakW;
+            checkedCount += 1;
+          }
+        }
+        const pct = capW > 0 ? (totalPeak / capW) * 100 : 0;
+        const batteryWh = getBatteryWh();
+        const usableWh = batteryWh * 0.85;
+        genLoadLabel.textContent = `${Math.round(totalAvg).toLocaleString()} W avg • ${Math.round(totalPeak).toLocaleString()} W peak/running`;
+        genBarFill.style.width = `${Math.min(100, pct).toFixed(1)}%`;
+
+        if (checkedCount === 0 || totalAvg <= 0) {
+          genRuntimeLabel.textContent = '';
+        } else {
+          const hrs = usableWh / totalAvg;
+          const runtimeText = hrs >= 24
+            ? `~${(hrs / 24).toFixed(1)} days (${hrs.toFixed(0)} hrs)`
+            : `~${hrs.toFixed(1)} hrs`;
+          genRuntimeLabel.textContent = `• Est. runtime: ${runtimeText} on ${Math.round(batteryWh).toLocaleString()} Wh (85% usable)`;
+        }
+
+        if (checkedCount === 0) {
+          genBarFill.className = 'gen-bar-fill';
+          genStatusPill.className = 'pill neutral';
+          genStatusPill.textContent = 'Check appliances below';
+        } else if (pct < 65) {
+          genBarFill.className = 'gen-bar-fill';
+          genStatusPill.className = 'pill ok';
+          genStatusPill.textContent = `${pct.toFixed(0)}% load — Comfortable`;
+        } else if (pct <= 85) {
+          genBarFill.className = 'gen-bar-fill warn';
+          genStatusPill.className = 'pill warn';
+          genStatusPill.textContent = `${pct.toFixed(0)}% load — Getting Close (Stagger Startups)`;
+        } else {
+          genBarFill.className = 'gen-bar-fill bad';
+          genStatusPill.className = 'pill bad';
+          genStatusPill.textContent = `${pct.toFixed(0)}% load — Overload Risk (Unplug Heavy Loads)`;
+        }
+      }
+
+      function renderActivePlugSummary() {
+        const dev = getActiveDevice();
+        if (!dev) {
+          activePlugSummary.innerHTML = 'None registered yet — click <strong>Find Plugs</strong> to scan your Wi-Fi.';
+          return;
+        }
+        const addr = dev.lastIp || dev.hostname || `${dev.id}.local`;
+        activePlugSummary.textContent = `${dev.name || dev.id} (${addr} • ID: ${dev.id})`;
+      }
+
+      function syncAllViews() {
+        renderActivePlugSummary();
+        populateActiveSelect();
+        renderGeneratorPlanner();
+        renderAppliancesTable();
+        renderHistoryPanel();
+        renderBenchmarks();
+        renderLiveComparison();
+      }
+
+      async function loadAppData() {
+        try {
+          const data = await apiRequest('/api/data');
+          appData = data;
+          if (data.settings) {
+            ipInput.value = data.settings.ip || '';
+            rateInput.value = String(data.settings.ratePerKwh ?? 0.15);
+            demandRateInput.value = String(data.settings.demandRatePerKw ?? 0);
+            genWattsInput.value = String(data.settings.generatorWatts ?? 4000);
+            batteryWhInput.value = String(data.settings.batteryWh ?? 4096);
+          }
+          syncAllViews();
+          if (!getActiveDevice()) {
+            plugFinderPanel.style.display = 'block';
+          }
+        } catch (err) {
+          showBanner(errorBanner, `Failed to load saved data: ${err.message}`);
+        }
+      }
+
+      async function fetchStatus() {
+        const dev = getActiveDevice();
+        if (dev) {
+          try {
+            const resp = await apiRequest(`/api/devices/${encodeURIComponent(dev.id)}/status`);
+            if (resp.session !== undefined) {
+              appData.activeSession = resp.session;
+            }
+            if (resp.currentIp && dev.lastIp !== resp.currentIp) {
+              dev.lastIp = resp.currentIp;
+              renderActivePlugSummary();
+            }
+            connPill.textContent = resp.autoStarted ? 'Recording Started' : (resp.recovered ? 'Reconnected' : 'Connected');
+            connPill.className = 'pill ok';
+            showBanner(errorBanner, '');
+
+            if (resp.autoStarted) {
+              flashStatus('Plug reconnected after moving — recording started automatically from 0 Wh.');
+            } else if (resp.recovered && resp.ipChanged) {
+              flashStatus(`Your plug moved from ${resp.previousIp || 'its old address'} to ${resp.currentIp} — reconnected automatically using its device ID.`);
+            }
+
+            renderStatus(resp.status);
+          } catch (err) {
+            connPill.textContent = 'Offline';
+            connPill.className = 'pill bad';
+            showBanner(errorBanner, err.message || 'Could not reach the Shelly plug.');
+          }
+          return;
+        }
+
+        const host = getIp();
+        if (!host) {
+          connPill.textContent = 'No Plug Selected';
+          connPill.className = 'pill neutral';
+          return;
+        }
+        try {
+          const data = await apiRequest(`/api/status?ip=${encodeURIComponent(host)}`);
+          connPill.textContent = 'Connected';
+          connPill.className = 'pill ok';
+          showBanner(errorBanner, '');
+          renderStatus(data);
+        } catch (err) {
+          connPill.textContent = 'Offline';
+          connPill.className = 'pill bad';
+          showBanner(errorBanner, err.message || 'Could not reach the Shelly plug.');
+        }
+      }
+
+      async function scanForPlugs() {
+        scanPlugsBtn.disabled = true;
+        scanStatusText.textContent = 'Scanning your local Wi-Fi for Shelly plugs...';
+        discoveredPlugsList.innerHTML = '';
+        try {
+          const result = await apiRequest('/api/discover');
+          const devices = result.devices || [];
+          if (devices.length === 0) {
+            scanStatusText.textContent = 'No plugs responded to automatic discovery. Make sure the plug is powered on and on the same Wi-Fi, or enter its IP / .local name below.';
+            return;
+          }
+          scanStatusText.textContent = `Found ${devices.length} Shelly plug${devices.length === 1 ? '' : 's'}:`;
+          discoveredPlugsList.innerHTML = devices.map((d) => {
+            const label = d.name || d.id;
+            const addr = d.ip || d.hostname;
+            const isActive = appData.activeDeviceId === d.id;
+            return `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:var(--surface-alt); border:1px solid var(--border); border-radius:10px; padding:10px 14px;">
+                <div>
+                  <strong>${escapeHtml(label)}</strong>
+                  <span style="color:var(--muted); font-size:0.82rem;">${escapeHtml(d.model || 'Shelly Plug')} &bull; ${escapeHtml(addr)} &bull; ID: <code>${escapeHtml(d.id)}</code></span>
+                </div>
+                <button type="button" class="${isActive ? 'secondary' : ''}" data-use-plug='${escapeHtml(JSON.stringify(d))}'>
+                  ${isActive ? 'Selected' : 'Use This Plug'}
+                </button>
+              </div>
+            `;
+          }).join('');
+          discoveredPlugsList.querySelectorAll('button[data-use-plug]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const info = JSON.parse(btn.getAttribute('data-use-plug'));
+              await registerPlug(info);
+            });
+          });
+        } catch (err) {
+          scanStatusText.textContent = `Scan failed: ${err.message}`;
+        } finally {
+          scanPlugsBtn.disabled = false;
+        }
+      }
+
+      async function registerPlug(info) {
+        try {
+          const result = await apiRequest('/api/devices', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...info, setActive: true }),
+          });
+          appData = result.data;
+          plugFinderPanel.style.display = 'none';
+          syncAllViews();
+          flashStatus(`Connected to "${result.device.name || result.device.id}". WattCheck will track it by device ID even if its IP changes.`);
+          await fetchStatus();
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        }
+      }
+
+      async function setActiveAppliance(applianceId) {
+        try {
+          const result = await apiRequest('/api/active', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ applianceId: applianceId === NONE_VALUE ? null : applianceId }),
+          });
+          appData = result.data;
+          sessionPeakWatts = 0;
+          inlineNewBox.classList.remove('show');
+          syncAllViews();
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        }
+      }
+
+      async function createAppliance({ name, category, notes, setActive = true }) {
+        const result = await apiRequest('/api/appliances', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, category, notes, setActive }),
+        });
+        appData = result.data;
+        syncAllViews();
+        return result.appliance;
+      }
+
+      async function saveRun(applianceId, notes) {
+        if (!latestStatus) {
+          throw new Error('Wait for a live reading from the Shelly plug before saving.');
+        }
+        const sw = latestStatus['switch:0'] || {};
+        const metrics = getSessionMetrics(latestStatus);
+        const result = await apiRequest(`/api/appliances/${encodeURIComponent(applianceId)}/runs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deviceId: appData.activeDeviceId || null,
+            uptimeSec: metrics.durationSec,
+            totalWh: Number(metrics.sessionWh.toFixed(3)),
+            endWh: metrics.meterWh,
+            liveWatts: Number(sw.apower || 0),
+            peakWatts: Math.round(sessionPeakWatts * 10) / 10,
+            ratePerKwh: getRate(),
+            resetDetected: metrics.resetDetected,
+            method: metrics.isVirtual ? 'virtual' : 'counter',
+            notes: notes || '',
+            capturedAt: new Date().toISOString(),
+          }),
+        });
+        appData = result.data;
+        syncAllViews();
+        return result.run;
+      }
+
+      async function deleteRun(applianceId, runId) {
+        if (!window.confirm('Delete this saved run?')) return;
+        try {
+          const result = await apiRequest(
+            `/api/appliances/${encodeURIComponent(applianceId)}/runs/${encodeURIComponent(runId)}`,
+            { method: 'DELETE' }
+          );
+          appData = result.data;
+          syncAllViews();
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        }
+      }
+
+      async function deleteAppliance(applianceId) {
+        const app = appData.appliances.find((a) => a.id === applianceId);
+        if (!app) return;
+        const ok = window.confirm(`Delete "${app.name}" and all ${app.runs.length} saved run(s)?`);
+        if (!ok) return;
+        try {
+          const result = await apiRequest(`/api/appliances/${encodeURIComponent(applianceId)}`, {
+            method: 'DELETE',
+          });
+          appData = result.data;
+          if (selectedHistoryId === applianceId) selectedHistoryId = null;
+          syncAllViews();
+          flashStatus(`Deleted "${app.name}".`);
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        }
+      }
+
+      async function startRecordingNow() {
+        const active = getActiveAppliance();
+        const dev = getActiveDevice();
+        if (!active || !dev) return;
+        try {
+          const result = await apiRequest('/api/sessions/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ applianceId: active.id, deviceId: dev.id }),
+          });
+          appData = result.data;
+          sessionPeakWatts = 0;
+          syncAllViews();
+          flashStatus(`Started recording "${active.name}" from 0 Wh.`);
+          await fetchStatus();
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        }
+      }
+
+      function openSwitchModal() {
+        const active = getActiveAppliance();
+        if (!active) {
+          showBanner(errorBanner, 'Select or add an active appliance first so we know what to save this reading under.');
+          activeSelect.focus();
+          return;
+        }
+        if (!latestStatus) {
+          showBanner(errorBanner, 'Wait for a live reading from the Shelly plug before saving.');
+          return;
+        }
+        const metrics = getSessionMetrics(latestStatus);
+        const totalWh = metrics.sessionWh;
+        const uptimeSec = metrics.durationSec;
+
+        const totalKwh = totalWh / 1000;
+        const testCost = totalKwh * getRate();
+        const avgHourlyPart = uptimeSec >= 60 ? `Avg: ${formatHourlyCost(testCost / (uptimeSec / 3600))}` : 'under 1 min';
+        modalSub.textContent = `Saving reading for "${active.name}" (${active.category}).`;
+        modalRunSummary.textContent =
+          `${totalKwh.toFixed(3)} kWh  •  ${formatDuration(uptimeSec)}  •  Test cost: ${formatCost(testCost)}  •  ${avgHourlyPart}`;
+        modalRunNote.value = '';
+        modalWaitForMoveCheck.checked = true;
+        modalNewName.value = '';
+
+        const opts = [
+          `<option value="${ADD_NEW_VALUE}">+ Add New Appliance...</option>`,
+          ...appData.appliances
+            .filter((a) => a.id !== active.id)
+            .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${a.runs.length} past run${a.runs.length === 1 ? '' : 's'})</option>`),
+          `<option value="${NONE_VALUE}">None (I'll choose later)</option>`,
+        ];
+        modalNextSelect.innerHTML = opts.join('');
+        modalNextSelect.value = ADD_NEW_VALUE;
+        modalNewFields.classList.add('show');
+        modalBackdrop.classList.add('show');
+        modalRunNote.focus();
+      }
+
+      function closeSwitchModal() {
+        modalBackdrop.classList.remove('show');
+      }
+
+      async function confirmSwitch() {
+        const active = getActiveAppliance();
+        if (!active) return;
+
+        const nextChoice = modalNextSelect.value;
+        const newName = modalNewName.value.trim();
+        if (nextChoice === ADD_NEW_VALUE && !newName) {
+          showBanner(errorBanner, 'Enter a name for the next appliance, or choose an existing one / "None".');
+          modalNewName.focus();
+          return;
+        }
+
+        modalConfirmBtn.disabled = true;
+        try {
+          let nextApplianceId = null;
+          let nextMsg = '';
+          if (nextChoice === ADD_NEW_VALUE) {
+            const created = await createAppliance({
+              name: newName,
+              category: modalNewCategory.value,
+              notes: '',
+              setActive: false,
+            });
+            nextApplianceId = created.id;
+            nextMsg = ` Ready for "${created.name}".`;
+          } else if (nextChoice !== NONE_VALUE) {
+            nextApplianceId = nextChoice;
+            const target = appData.appliances.find((a) => a.id === nextChoice);
+            nextMsg = target ? ` Ready for "${target.name}".` : '';
+          }
+
+          const sw = latestStatus['switch:0'] || {};
+          const metrics = getSessionMetrics(latestStatus);
+          const finishResult = await apiRequest('/api/sessions/finish', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              applianceId: active.id,
+              deviceId: appData.activeDeviceId || null,
+              endWh: metrics.meterWh,
+              durationSec: metrics.durationSec,
+              currentUptimeSec: metrics.meterUptimeSec,
+              liveWatts: Number(sw.apower || 0),
+              peakWatts: Math.round(sessionPeakWatts * 10) / 10,
+              ratePerKwh: getRate(),
+              notes: modalRunNote.value.trim(),
+              nextApplianceId,
+              waitForMove: modalWaitForMoveCheck.checked,
+            }),
+          });
+          appData = finishResult.data;
+          sessionPeakWatts = 0;
+          syncAllViews();
+
+          closeSwitchModal();
+          flashStatus(
+            `Saved reading for "${active.name}".${nextMsg}${nextApplianceId && modalWaitForMoveCheck.checked ? ' Move the plug whenever ready — recording starts automatically when it reconnects.' : ''}`
+          );
+          if (latestStatus) renderStatus(latestStatus);
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        } finally {
+          modalConfirmBtn.disabled = false;
+        }
+      }
+
+      function setupAutoRefresh() {
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        if (autoRefreshBox.checked) {
+          timerId = setInterval(fetchStatus, 3000);
+        }
+      }
+
+      // Event listeners
+      activeSelect.addEventListener('change', () => {
+        const val = activeSelect.value;
+        if (val === ADD_NEW_VALUE) {
+          inlineNewBox.classList.add('show');
+          document.getElementById('newAppName').focus();
+          return;
+        }
+        inlineNewBox.classList.remove('show');
+        setActiveAppliance(val);
+      });
+
+      cancelNewBtn.addEventListener('click', () => {
+        inlineNewBox.classList.remove('show');
+        populateActiveSelect();
+      });
+
+      inlineNewForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('newAppName').value.trim();
+        if (!name) return;
+        try {
+          const created = await createAppliance({
+            name,
+            category: document.getElementById('newAppCategory').value,
+            notes: document.getElementById('newAppNotes').value.trim(),
+            setActive: true,
+          });
+          document.getElementById('newAppName').value = '';
+          document.getElementById('newAppNotes').value = '';
+          inlineNewBox.classList.remove('show');
+          flashStatus(`Now monitoring "${created.name}".`);
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        }
+      });
+
+      saveSwitchBtn.addEventListener('click', openSwitchModal);
+
+      function openCheckpointModal() {
+        const active = getActiveAppliance();
+        if (!active) {
+          showBanner(errorBanner, 'Select or add an active appliance first.');
+          activeSelect.focus();
+          return;
+        }
+        if (!latestStatus) {
+          showBanner(errorBanner, 'Wait for a live reading from the Shelly plug before saving.');
+          return;
+        }
+        checkpointModalSub.textContent = `Save a checkpoint for "${active.name}" without resetting the Shelly counter.`;
+        checkpointNoteInput.value = '';
+        checkpointModalBackdrop.classList.add('show');
+        checkpointNoteInput.focus();
+      }
+
+      function closeCheckpointModal() {
+        checkpointModalBackdrop.classList.remove('show');
+      }
+
+      checkpointBtn.addEventListener('click', openCheckpointModal);
+      checkpointCancelBtn.addEventListener('click', closeCheckpointModal);
+      checkpointModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === checkpointModalBackdrop) closeCheckpointModal();
+      });
+      checkpointConfirmBtn.addEventListener('click', async () => {
+        const active = getActiveAppliance();
+        if (!active) return;
+        checkpointConfirmBtn.disabled = true;
+        try {
+          await saveRun(active.id, checkpointNoteInput.value.trim());
+          closeCheckpointModal();
+          flashStatus(`Saved checkpoint for "${active.name}" (counter was not reset).`);
+        } catch (err) {
+          showBanner(errorBanner, err.message);
+        } finally {
+          checkpointConfirmBtn.disabled = false;
+        }
+      });
+
+      findPlugsBtn.addEventListener('click', () => {
+        const isOpen = plugFinderPanel.style.display === 'block';
+        plugFinderPanel.style.display = isOpen ? 'none' : 'block';
+        if (!isOpen) scanForPlugs();
+      });
+      closeFinderBtn.addEventListener('click', () => {
+        plugFinderPanel.style.display = 'none';
+      });
+      scanPlugsBtn.addEventListener('click', scanForPlugs);
+      addManualPlugBtn.addEventListener('click', async () => {
+        const host = ipInput.value.trim();
+        if (!host) {
+          showBanner(errorBanner, 'Enter an IP address or .local hostname first.');
+          ipInput.focus();
+          return;
+        }
+        await registerPlug({ host, name: manualPlugName.value.trim() });
+      });
+      startNowBtn.addEventListener('click', startRecordingNow);
+
+      modalNextSelect.addEventListener('change', () => {
+        modalNewFields.classList.toggle('show', modalNextSelect.value === ADD_NEW_VALUE);
+      });
+      modalCancelBtn.addEventListener('click', closeSwitchModal);
+      modalConfirmBtn.addEventListener('click', confirmSwitch);
+      modalBackdrop.addEventListener('click', (e) => {
+        if (e.target === modalBackdrop) closeSwitchModal();
+      });
+
+      historyConnectBtn.addEventListener('click', () => {
+        if (selectedHistoryId) {
+          setActiveAppliance(selectedHistoryId);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+      historyDeleteAppBtn.addEventListener('click', () => {
+        if (selectedHistoryId) deleteAppliance(selectedHistoryId);
+      });
+      historyCloseBtn.addEventListener('click', () => {
+        selectedHistoryId = null;
+        renderAppliancesTable();
+        renderHistoryPanel();
+      });
+
+      ipInput.addEventListener('change', () => {
+        scheduleSettingsSave();
+        fetchStatus();
+      });
+      rateInput.addEventListener('input', () => {
+        scheduleSettingsSave();
+        renderBenchmarks();
+        renderAppliancesTable();
+        renderHistoryPanel();
+        if (latestStatus) renderStatus(latestStatus);
+      });
+      demandRateInput.addEventListener('input', () => {
+        scheduleSettingsSave();
+        if (latestStatus) renderStatus(latestStatus);
+      });
+      genWattsInput.addEventListener('input', () => {
+        scheduleSettingsSave();
+        renderGeneratorPlanner();
+      });
+      batteryWhInput.addEventListener('input', () => {
+        scheduleSettingsSave();
+        renderGeneratorPlanner();
+      });
+      genSelectEasyBtn.addEventListener('click', () => {
+        for (const a of appData.appliances) {
+          if (!Array.isArray(a.runs) || !a.runs.length) continue;
+          const latest = a.runs[a.runs.length - 1];
+          const avgW = (Number(latest.totalWh) || 0) / (Math.max(Number(latest.uptimeSec) || 0, 1) / 3600);
+          if (avgW < 150) genCheckedIds.add(a.id);
+          else genCheckedIds.delete(a.id);
+        }
+        renderGeneratorPlanner();
+      });
+      genClearBtn.addEventListener('click', () => {
+        genCheckedIds.clear();
+        renderGeneratorPlanner();
+      });
+
+      refreshBtn.addEventListener('click', fetchStatus);
+      autoRefreshBox.addEventListener('change', setupAutoRefresh);
+
+      // Initial boot
+      (async () => {
+        await loadAppData();
+        await fetchStatus();
+        setupAutoRefresh();
+      })();
+    })();
+  </script>
+</body>
+</html>
