@@ -18,7 +18,15 @@ No cloud account. No static router IP reservations required. Everything stays on
 
 WattCheck starts with a neutral example rate of **$0.15/kWh**. Every household's rate is different—**check your electric bill or call your electric company** to enter your actual `$/kWh` rate (and optional demand charge `$/kW`) for accurate cost estimates.
 
-## Getting Started
+## Download (Windows)
+
+For everyday use (no Node.js required), grab the latest installer from the **[Releases page](https://github.com/kbs-cloud/wattcheck/releases)**:
+- **`WattCheck-Setup-*-x64.exe`** — standard Windows installer with Desktop and Start Menu shortcuts.
+- **`WattCheck-*-x64-portable.exe`** — standalone version you can run without installing.
+
+> **Note:** Because the installer isn't code-signed yet, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** if you downloaded it directly from GitHub Releases.
+
+## Getting Started (From Source)
 
 ```bash
 npm install
@@ -38,6 +46,14 @@ npm run server
 ```
 
 Then open `http://127.0.0.1:3456`.
+
+### Building the Windows installer locally
+
+```bash
+npm run dist
+```
+
+Installers are written to `dist/`. Pushing a version tag (e.g. `v1.0.0`) also triggers GitHub Actions to build and publish a release automatically.
 
 ## Tests
 
