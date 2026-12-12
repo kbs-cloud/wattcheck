@@ -2006,7 +2006,9 @@
             batteryWhInput.value = String(data.settings.batteryWh ?? 4096);
           }
           syncAllViews();
-          if (!getActiveDevice()) {
+          const finderDismissed = localStorage.getItem('wattcheck.finderDismissed') === '1';
+          const hasLegacyIp = Boolean(data.settings && data.settings.ip);
+          if (!getActiveDevice() && !hasLegacyIp && !finderDismissed) {
             plugFinderPanel.style.display = 'block';
           }
         } catch (err) {
@@ -2114,6 +2116,7 @@
           });
           appData = result.data;
           plugFinderPanel.style.display = 'none';
+          localStorage.setItem('wattcheck.finderDismissed', '1');
           syncAllViews();
           flashStatus(`Connected to "${result.device.name || result.device.id}". WattCheck will track it by device ID even if its IP changes.`);
           await fetchStatus();
@@ -2435,6 +2438,7 @@
       });
       closeFinderBtn.addEventListener('click', () => {
         plugFinderPanel.style.display = 'none';
+        localStorage.setItem('wattcheck.finderDismissed', '1');
       });
       scanPlugsBtn.addEventListener('click', scanForPlugs);
       addManualPlugBtn.addEventListener('click', async () => {
