@@ -671,7 +671,8 @@
             <label for="newAppCategory">Category</label>
             <select id="newAppCategory">
               <option value="Refrigerator">Refrigerator</option>
-              <option value="Freezer">Freezer</option>
+              <option value="Freezer">Freezer (Upright)</option>
+              <option value="Chest / Deep Freezer">Chest / Deep Freezer</option>
               <option value="Dehumidifier">Dehumidifier</option>
               <option value="Window AC">Window AC</option>
               <option value="Space Heater">Space Heater</option>
@@ -991,7 +992,8 @@
           <label for="modalNewCategory">Category</label>
           <select id="modalNewCategory">
             <option value="Refrigerator">Refrigerator</option>
-            <option value="Freezer">Freezer</option>
+            <option value="Freezer">Freezer (Upright)</option>
+              <option value="Chest / Deep Freezer">Chest / Deep Freezer</option>
             <option value="Dehumidifier">Dehumidifier</option>
             <option value="Window AC">Window AC</option>
             <option value="Space Heater">Space Heater</option>
@@ -1022,8 +1024,12 @@
           signs: 'Dusty condenser coils, worn door gasket, defrost heater stuck on, or tired compressor running constantly.'
         },
         Freezer: {
-          normalMin: 0.8, normalMax: 1.8, elevatedMax: 2.8,
-          signs: 'Heavy frost buildup, poor door seal, warm garage/ambient room, or failing thermostat.'
+          normalMin: 1.0, normalMax: 2.5, elevatedMax: 3.5,
+          signs: 'Heavy frost buildup, poor door seal, warm garage/ambient room, frost-free defrost heater, or failing thermostat.'
+        },
+        'Chest / Deep Freezer': {
+          normalMin: 0.5, normalMax: 1.5, elevatedMax: 2.3,
+          signs: 'Heavy frost buildup, worn lid gasket, warm garage/ambient room, or older compressor running constantly.'
         },
         Dehumidifier: {
           normalMin: 2.5, normalMax: 6.0, elevatedMax: 9.0,
@@ -1054,6 +1060,7 @@
       const BENCHMARK_ROWS = [
         'Refrigerator',
         'Freezer',
+        'Chest / Deep Freezer',
         'Dehumidifier',
         'Window AC',
         'Desktop / Gaming PC',
@@ -1163,7 +1170,7 @@
       let timerId = null;
       let settingsTimer = null;
 
-      const SURGE_CATEGORIES = new Set(['Refrigerator', 'Freezer', 'Dehumidifier', 'Window AC']);
+      const SURGE_CATEGORIES = new Set(['Refrigerator', 'Freezer', 'Chest / Deep Freezer', 'Dehumidifier', 'Window AC']);
 
       function getActiveDevice() {
         if (!appData.activeDeviceId) return null;
