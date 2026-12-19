@@ -4,6 +4,16 @@
 
 No cloud account. No static router IP reservations required. Everything stays on your computer.
 
+> **Windows SmartScreen Note:** The prebuilt `.exe` on [GitHub Releases](https://github.com/kbs-cloud/wattcheck/releases) is currently **unsigned** (open-source projects need established community adoption before qualifying for free code signing), so Windows SmartScreen may show *"Windows protected your PC"* on first launch. If you downloaded it directly from GitHub Releases, click **More info → Run anyway** — or inspect and run the app directly from source (`npm install && npm start`).
+
+## Screenshots
+
+![WattCheck live monitoring dashboard](docs/screenshots/dashboard.png)
+
+![Live What Every Number Means decoder](docs/screenshots/decoder.png)
+
+![Typical appliance benchmarks table](docs/screenshots/benchmarks.png)
+
 ## Features
 
 - **Zero-config plug discovery:** Click **Find Plugs** to scan your local Wi-Fi using mDNS (`_shelly._tcp.local`) and `.local` hostnames.

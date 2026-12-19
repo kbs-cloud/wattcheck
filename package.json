@@ -1,6 +1,6 @@
 {
   "name": "wattcheck",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local-first desktop appliance power monitor with zero-config Shelly Gen2+ plug discovery, device ID verification, virtual recording sessions, and outage planning",
   "main": "main.js",
   "license": "MIT",
