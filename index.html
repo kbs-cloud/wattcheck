@@ -657,6 +657,7 @@
         <div class="active-actions">
           <button id="saveSwitchBtn" type="button">Save Reading &amp; Switch to Next</button>
           <button id="checkpointBtn" type="button" class="secondary">Save Checkpoint</button>
+          <button id="resetSessionBtn" type="button" class="secondary">Reset Session (0 Wh)</button>
         </div>
       </div>
 
@@ -718,21 +719,21 @@
       <div class="card">
         <div class="card-header">
           <span class="card-title">Total Energy Used</span>
-          <span class="pill neutral">aenergy.total</span>
+          <span id="energyPill" class="pill neutral">aenergy.total</span>
         </div>
         <div id="totalWh" class="card-value">-- Wh</div>
         <div id="totalKwh" class="card-sub">-- kWh</div>
-        <p class="card-desc">Running total since the counter was last reset. This is the main number to track.</p>
+        <p id="energyDesc" class="card-desc">Running total since the counter was last reset. This is the main number to track.</p>
       </div>
 
       <div class="card">
         <div class="card-header">
           <span class="card-title">Time Monitored</span>
-          <span class="pill neutral">sys.uptime</span>
+          <span id="uptimePill" class="pill neutral">sys.uptime</span>
         </div>
         <div id="uptimeHuman" class="card-value">--</div>
         <div id="uptimeHours" class="card-sub">-- hours (-- sec)</div>
-        <p class="card-desc">Time since the plug was plugged in. Unplugging and moving it resets this timer to 0.</p>
+        <p id="uptimeDesc" class="card-desc">Time since the plug was plugged in. Unplugging and moving it resets this timer to 0.</p>
       </div>
 
       <div class="card">
@@ -1006,7 +1007,7 @@
 
       <div class="modal-actions">
         <button id="modalCancelBtn" type="button" class="secondary">Cancel</button>
-        <button id="modalConfirmBtn" type="button">Confirm Save, Reset &amp; Switch</button>
+        <button id="modalConfirmBtn" type="button">Confirm Save &amp; Switch</button>
       </div>
     </div>
   </div>
@@ -1122,6 +1123,11 @@
       const cancelNewBtn = document.getElementById('cancelNewBtn');
       const saveSwitchBtn = document.getElementById('saveSwitchBtn');
       const checkpointBtn = document.getElementById('checkpointBtn');
+      const resetSessionBtn = document.getElementById('resetSessionBtn');
+      const energyPill = document.getElementById('energyPill');
+      const energyDesc = document.getElementById('energyDesc');
+      const uptimePill = document.getElementById('uptimePill');
+      const uptimeDesc = document.getElementById('uptimeDesc');
 
       const compareBox = document.getElementById('compareBox');
       const compareTitle = document.getElementById('compareTitle');
@@ -1218,7 +1224,7 @@
           return {
             sessionWh,
             meterWh,
-            durationSec: elapsedSec > 0 ? elapsedSec : meterUptimeSec,
+            durationSec: Number.isFinite(startedMs) ? elapsedSec : meterUptimeSec,
             meterUptimeSec,
             isVirtual: true,
             waitingForMove: false,
@@ -1437,11 +1443,13 @@
           return;
         }
 
-        const sw = latestStatus['switch:0'] || {};
-        const sys = latestStatus.sys || {};
-        const aenergy = sw.aenergy || {};
-        const uptimeSec = Number(sys.uptime || 0);
-        const totalWh = Number(aenergy.total || 0);
+        const metrics = getSessionMetrics(latestStatus);
+        if (metrics.waitingForMove) {
+          compareBox.classList.remove('show');
+          return;
+        }
+        const uptimeSec = metrics.durationSec;
+        const totalWh = metrics.sessionWh;
         const currDaily = calcDailyKwh(totalWh, uptimeSec);
         const rate = getRate();
 
@@ -1691,6 +1699,15 @@
 
         const testCost = totalKwh * rate;
         const avgHourlyText = uptimeSec >= 60 ? ` (${formatHourlyCost(testCost / (uptimeSec / 3600))})` : '';
+        energyPill.textContent = metrics.isVirtual ? 'Session (Virtual)' : 'aenergy.total';
+        energyDesc.textContent = metrics.isVirtual
+          ? `Session energy since baseline (plug lifetime meter: ${metrics.meterWh.toFixed(1)} Wh).`
+          : 'Raw cumulative plug counter (no active session baseline).';
+        uptimePill.textContent = metrics.isVirtual ? 'Session Timer' : 'sys.uptime';
+        uptimeDesc.textContent = metrics.isVirtual
+          ? `Elapsed time for this recording session (plug uptime: ${formatDuration(metrics.meterUptimeSec)}).`
+          : 'Time since the plug was plugged in. Unplugging and moving it resets this timer to 0.';
+
         document.getElementById('totalWh').textContent = `${totalWh.toFixed(2)} Wh`;
         document.getElementById('totalKwh').textContent = metrics.waitingForMove
           ? `Paused — move plug to start at 0 Wh (meter: ${metrics.meterWh.toFixed(1)} Wh)`
@@ -1717,10 +1734,16 @@
           document.getElementById('projDailyKwh').textContent = metrics.waitingForMove ? 'Move plug to begin recording' : 'Waiting for more runtime...';
         }
 
+        const impliedAvgWatts = !metrics.waitingForMove && uptimeSec >= 60 ? totalWh / (uptimeSec / 3600) : 0;
         if (metrics.resetDetected) {
           showBanner(
             shortTestBanner,
             'The Shelly plug energy counter dropped unexpectedly during this session (possible hardware reset). Previous history is preserved; consider saving this run.'
+          );
+        } else if (!metrics.isVirtual && impliedAvgWatts > 1900) {
+          showBanner(
+            shortTestBanner,
+            `Unbaselined lifetime counter detected (${metrics.meterWh.toFixed(1)} Wh over ${formatDuration(uptimeSec)} implies ${Math.round(impliedAvgWatts).toLocaleString()} W, exceeding a 15A/1800W outlet). Click "Reset Session (0 Wh)" to start a clean baseline from the current meter reading.`
           );
         } else if (!metrics.waitingForMove && uptimeSec > 0 && uptimeSec < 43200) {
           showBanner(
@@ -1751,8 +1774,8 @@
           },
           {
             field: '→ Wh (aenergy.total)',
-            value: `${totalWh.toFixed(3)} Wh (${totalKwh.toFixed(3)} kWh)`,
-            meaning: 'Total energy consumed since you last reset the counter. Divide Wh by 1,000 to get kWh (the unit on your electric bill).',
+            value: `${metrics.meterWh.toFixed(3)} Wh (${(metrics.meterWh / 1000).toFixed(3)} kWh)`,
+            meaning: 'Cumulative lifetime energy inside the Shelly plug (persists across unplugging). WattCheck subtracts each session\'s baseline automatically.',
             care: makeCarePill('high', 'Main metric')
           },
           {
@@ -1798,7 +1821,7 @@
         const sysRows = [
           {
             field: 'sys.uptime',
-            value: `${uptimeSec.toLocaleString()} s (${formatDuration(uptimeSec)})`,
+            value: `${metrics.meterUptimeSec.toLocaleString()} s (${formatDuration(metrics.meterUptimeSec)})`,
             meaning: 'Exact seconds since the plug was last powered on. Resets automatically whenever you unplug and move it.',
             care: makeCarePill('high', 'Main timer')
           },
@@ -2055,9 +2078,24 @@
         }
         try {
           const data = await apiRequest(`/api/status?ip=${encodeURIComponent(host)}`);
-          connPill.textContent = 'Connected';
+          const meta = data._meta || {};
+          if (meta.autoRegisteredDevice) {
+            appData.devices = Array.isArray(appData.devices) ? appData.devices : [];
+            if (!appData.devices.some((d) => d.id === meta.autoRegisteredDevice.id)) {
+              appData.devices.push(meta.autoRegisteredDevice);
+            }
+            appData.activeDeviceId = meta.autoRegisteredDevice.id;
+            renderActivePlugSummary();
+          }
+          if (meta.session !== undefined) {
+            appData.activeSession = meta.session;
+          }
+          connPill.textContent = meta.autoStarted ? 'Recording Started' : 'Connected';
           connPill.className = 'pill ok';
           showBanner(errorBanner, '');
+          if (meta.autoStarted) {
+            flashStatus('Plug reconnected after moving — recording started automatically from 0 Wh.');
+          }
           renderStatus(data);
         } catch (err) {
           connPill.textContent = 'Offline';
@@ -2127,15 +2165,27 @@
 
       async function setActiveAppliance(applianceId) {
         try {
+          const targetId = applianceId === NONE_VALUE ? null : applianceId;
+          const prevId = appData.activeApplianceId;
           const result = await apiRequest('/api/active', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ applianceId: applianceId === NONE_VALUE ? null : applianceId }),
+            body: JSON.stringify({ applianceId: targetId }),
           });
           appData = result.data;
           sessionPeakWatts = 0;
           inlineNewBox.classList.remove('show');
-          syncAllViews();
+          const hasMatchingSession = Boolean(appData.activeSession && targetId && appData.activeSession.applianceId === targetId);
+          if (targetId && targetId !== prevId && !hasMatchingSession && (getActiveDevice() || getIp())) {
+            await startRecordingNow({ silent: true });
+            const active = getActiveAppliance();
+            if (active) {
+              flashStatus(`Switched to "${active.name}" and started a fresh session at 0 Wh.`);
+            }
+          } else {
+            syncAllViews();
+            if (latestStatus) renderStatus(latestStatus);
+          }
         } catch (err) {
           showBanner(errorBanner, err.message);
         }
@@ -2212,23 +2262,39 @@
         }
       }
 
-      async function startRecordingNow() {
+      async function startRecordingNow(options = {}) {
         const active = getActiveAppliance();
         const dev = getActiveDevice();
-        if (!active || !dev) return;
+        const host = getIp();
+        if (!active) {
+          if (!options.silent) {
+            showBanner(errorBanner, 'Select or add an active appliance first.');
+          }
+          return;
+        }
+        if (!dev && !host) {
+          if (!options.silent) {
+            showBanner(errorBanner, 'Connect a Shelly plug first.');
+          }
+          return;
+        }
         try {
           const result = await apiRequest('/api/sessions/start', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ applianceId: active.id, deviceId: dev.id }),
+            body: JSON.stringify({ applianceId: active.id, deviceId: dev ? dev.id : null }),
           });
           appData = result.data;
           sessionPeakWatts = 0;
           syncAllViews();
-          flashStatus(`Started recording "${active.name}" from 0 Wh.`);
+          if (!options.silent) {
+            flashStatus(`Started fresh session for "${active.name}" from 0 Wh.`);
+          }
           await fetchStatus();
         } catch (err) {
-          showBanner(errorBanner, err.message);
+          if (!options.silent) {
+            showBanner(errorBanner, err.message);
+          }
         }
       }
 
@@ -2382,13 +2448,36 @@
           document.getElementById('newAppName').value = '';
           document.getElementById('newAppNotes').value = '';
           inlineNewBox.classList.remove('show');
-          flashStatus(`Now monitoring "${created.name}".`);
+          if (getActiveDevice() || getIp()) {
+            await startRecordingNow({ silent: true });
+            flashStatus(`Now monitoring "${created.name}" from 0 Wh.`);
+          } else {
+            flashStatus(`Now monitoring "${created.name}".`);
+          }
         } catch (err) {
           showBanner(errorBanner, err.message);
         }
       });
 
       saveSwitchBtn.addEventListener('click', openSwitchModal);
+      resetSessionBtn.addEventListener('click', async () => {
+        const active = getActiveAppliance();
+        if (!active) {
+          showBanner(errorBanner, 'Select or add an active appliance first.');
+          activeSelect.focus();
+          return;
+        }
+        if (latestStatus) {
+          const metrics = getSessionMetrics(latestStatus);
+          if (metrics.isVirtual && !metrics.waitingForMove && metrics.durationSec >= 60) {
+            const ok = window.confirm(
+              `Reset "${active.name}" session back to 0 Wh and 0s? Unsaved energy from the current session will be discarded.`
+            );
+            if (!ok) return;
+          }
+        }
+        await startRecordingNow();
+      });
 
       function openCheckpointModal() {
         const active = getActiveAppliance();
@@ -2450,7 +2539,7 @@
         }
         await registerPlug({ host, name: manualPlugName.value.trim() });
       });
-      startNowBtn.addEventListener('click', startRecordingNow);
+      startNowBtn.addEventListener('click', () => startRecordingNow());
 
       modalNextSelect.addEventListener('change', () => {
         modalNewFields.classList.toggle('show', modalNextSelect.value === ADD_NEW_VALUE);

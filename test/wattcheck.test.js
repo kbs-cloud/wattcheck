@@ -220,3 +220,85 @@ test('virtual session baseline, zero-overlap waiting_for_move, and reboot auto-s
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('legacy IP mode auto-registers plug and preserves virtual sessions on switch', async () => {
+  const tempDir = makeTempDir();
+  const plug = await createMockShelly({ deviceId: 'shelly-legacy-1', totalWh: 11690.64, uptimeSec: 206717 });
+  const handle = await startServer(0, {
+    dataDir: tempDir,
+    shellyPort: plug.port,
+    probeFn: async () => ({
+      id: 'shelly-legacy-1',
+      name: 'Legacy Plug',
+      mac: 'E8F60A7E1B40',
+      model: 'S4PL-00116US',
+      gen: 4,
+      fw: '1.7.99-test',
+      authEnabled: false,
+      ip: '127.0.0.1',
+      hostname: 'shelly-legacy-1.local',
+    }),
+    resolveFn: async () => null,
+  });
+
+  try {
+    // Simulate legacy migrated data.json: settings.ip set, devices empty, activeDeviceId null
+    await fetchJson(`${handle.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ip: '127.0.0.1' }),
+    });
+    const appA = (await fetchJson(`${handle.url}/api/appliances`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Kitchen Fridge', category: 'Refrigerator' }),
+    })).body.appliance;
+    const appB = (await fetchJson(`${handle.url}/api/appliances`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'New Freezer', category: 'Freezer', setActive: false }),
+    })).body.appliance;
+
+    // Even before device registration, finishing & switching MUST create waiting_for_move session
+    const finish = await fetchJson(`${handle.url}/api/sessions/finish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        applianceId: appA.id,
+        deviceId: null,
+        endWh: 11690.64,
+        durationSec: 206717,
+        currentUptimeSec: 206717,
+        nextApplianceId: appB.id,
+        waitForMove: true,
+      }),
+    });
+    assert.equal(finish.status, 201);
+    assert.ok(finish.body.session, 'activeSession must be created even when deviceId is null');
+    assert.equal(finish.body.session.status, 'waiting_for_move');
+    assert.equal(finish.body.session.applianceId, appB.id);
+
+    // Plug is moved and rebooted (uptime resets to 20s, cumulative meter stays at 11690.64 Wh)
+    plug.state.uptimeSec = 20;
+
+    // Legacy /api/status poll auto-registers the plug AND advances waiting_for_move -> recording
+    const status = await fetchJson(`${handle.url}/api/status?ip=127.0.0.1`);
+    assert.equal(status.status, 200);
+    assert.equal(status.body._meta.autoRegisteredDevice.id, 'shelly-legacy-1');
+    assert.equal(status.body._meta.autoStarted, true);
+    assert.equal(status.body._meta.session.status, 'recording');
+    assert.equal(status.body._meta.session.baselineWh, 11690.64);
+    assert.equal(status.body._meta.session.deviceId, 'shelly-legacy-1');
+
+    // Verify persisted state has registered device and active recording session
+    const persisted = await fetchJson(`${handle.url}/api/data`);
+    assert.equal(persisted.body.activeDeviceId, 'shelly-legacy-1');
+    assert.equal(persisted.body.devices.length, 1);
+    assert.equal(persisted.body.activeSession.status, 'recording');
+    assert.equal(persisted.body.activeSession.baselineWh, 11690.64);
+  } finally {
+    await new Promise((r) => handle.server.close(r));
+    await plug.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});

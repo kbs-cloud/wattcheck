@@ -225,7 +225,13 @@ function createAppServer(options = {}) {
   /** Updates activeSession state based on a newly verified plug status reading. */
   function advanceActiveSession(data, deviceId, rpcStatus) {
     const session = data.activeSession;
-    if (!session || session.deviceId !== deviceId) return { sessionChanged: false, autoStarted: false, resetDetected: false };
+    if (!session) return { sessionChanged: false, autoStarted: false, resetDetected: false };
+    if (session.deviceId && deviceId && session.deviceId !== deviceId) {
+      return { sessionChanged: false, autoStarted: false, resetDetected: false };
+    }
+    if (!session.deviceId && deviceId) {
+      session.deviceId = deviceId;
+    }
 
     const sw = rpcStatus['switch:0'] || {};
     const sys = rpcStatus.sys || {};
@@ -586,15 +592,68 @@ function createAppServer(options = {}) {
         }
         try {
           const rpc = await fetchRpcStatus(host);
+          const data = readData();
+          let autoRegisteredDevice = null;
+          let shouldWrite = false;
+
+          // Seamlessly migrate legacy settings.ip users to a registered device by Shelly ID (src)
+          if (!data.activeDeviceId && data.devices.length === 0 && rpc.src) {
+            let probed = null;
+            try {
+              probed = await probeFn(host, 2000);
+            } catch {
+              probed = null;
+            }
+            const deviceId = String(probed?.id || rpc.src).trim();
+            const currentIp = rpc.remoteAddress || probed?.ip || (isValidIpv4(host) ? host : '');
+            autoRegisteredDevice = {
+              id: deviceId,
+              name: probed?.name || deviceId,
+              mac: probed?.mac || rpc.status?.sys?.mac || '',
+              model: probed?.model || '',
+              gen: probed?.gen || 0,
+              fw: probed?.fw || '',
+              hostname: probed?.hostname || `${deviceId}.local`,
+              lastIp: currentIp,
+              authEnabled: Boolean(probed?.authEnabled),
+              lastSeen: new Date().toISOString(),
+              capabilities: { hasMeter: true },
+            };
+            data.devices.push(autoRegisteredDevice);
+            data.activeDeviceId = deviceId;
+            if (currentIp) data.settings.ip = currentIp;
+            shouldWrite = true;
+          }
+
+          const effectiveDeviceId = autoRegisteredDevice?.id || rpc.src || data.activeDeviceId || null;
+          const sessionInfo = advanceActiveSession(data, effectiveDeviceId, rpc.status);
+          if (shouldWrite || sessionInfo.sessionChanged) {
+            writeData(data);
+          }
+
           sendJson(res, 200, {
             ...rpc.status,
             _meta: {
               src: rpc.src,
               remoteAddress: rpc.remoteAddress || host,
               verified: Boolean(rpc.src),
+              autoRegisteredDevice,
+              session: data.activeSession,
+              autoStarted: sessionInfo.autoStarted,
+              resetDetected: sessionInfo.resetDetected,
             },
           });
         } catch (err) {
+          const data = readData();
+          if (
+            data.activeSession &&
+            !data.activeSession.deviceId &&
+            data.activeSession.status === 'waiting_for_move' &&
+            !data.activeSession.wentOfflineAt
+          ) {
+            data.activeSession.wentOfflineAt = new Date().toISOString();
+            writeData(data);
+          }
           sendJson(res, 502, {
             error: `Could not reach Shelly plug at http://${host}. Make sure it is plugged in and on the same Wi-Fi.`,
             details: err.message,
@@ -607,41 +666,78 @@ function createAppServer(options = {}) {
         const body = await readRequestBody(req);
         const data = readData();
         const applianceId = body.applianceId || data.activeApplianceId;
-        const deviceId = body.deviceId || data.activeDeviceId;
+        let deviceId = body.deviceId || data.activeDeviceId || null;
 
         if (!applianceId || !data.appliances.some((a) => a.id === applianceId)) {
           sendJson(res, 400, { error: 'Select or add an appliance first.' });
           return;
         }
-        if (!deviceId || !data.devices.some((d) => d.id === deviceId)) {
+
+        const hasRegisteredDevice = Boolean(deviceId && data.devices.some((d) => d.id === deviceId));
+        const fallbackHost = isValidHost(data.settings?.ip) ? data.settings.ip : '';
+        if (!hasRegisteredDevice && !fallbackHost && !Number.isFinite(Number(body.baselineWh))) {
           sendJson(res, 400, { error: 'Select or register a Shelly plug first.' });
           return;
         }
 
-        const device = data.devices.find((d) => d.id === deviceId);
+        let device = hasRegisteredDevice ? data.devices.find((d) => d.id === deviceId) : null;
         let baselineWh = Number(body.baselineWh);
         let baselineUptimeSec = Number(body.baselineUptimeSec);
 
         if (!Number.isFinite(baselineWh)) {
-          const statusResult = await fetchVerifiedDeviceStatus(deviceId);
-          if (statusResult.httpStatus !== 200) {
-            sendJson(res, 502, { error: statusResult.body.error || 'Could not reach plug to start recording.' });
-            return;
+          if (device) {
+            const statusResult = await fetchVerifiedDeviceStatus(device.id);
+            if (statusResult.httpStatus !== 200) {
+              sendJson(res, 502, { error: statusResult.body.error || 'Could not reach plug to start recording.' });
+              return;
+            }
+            const sw = statusResult.body.status['switch:0'] || {};
+            const sys = statusResult.body.status.sys || {};
+            baselineWh = Number(sw.aenergy?.total || 0);
+            baselineUptimeSec = Number(sys.uptime || 0);
+          } else {
+            try {
+              const rpc = await fetchRpcStatus(fallbackHost);
+              const sw = rpc.status['switch:0'] || {};
+              const sys = rpc.status.sys || {};
+              baselineWh = Number(sw.aenergy?.total || 0);
+              baselineUptimeSec = Number(sys.uptime || 0);
+              if (rpc.src && !data.devices.some((d) => d.id === rpc.src)) {
+                const currentIp = rpc.remoteAddress || (isValidIpv4(fallbackHost) ? fallbackHost : '');
+                device = {
+                  id: rpc.src,
+                  name: rpc.src,
+                  mac: sys.mac || '',
+                  model: '',
+                  gen: 0,
+                  fw: '',
+                  hostname: `${rpc.src}.local`,
+                  lastIp: currentIp,
+                  authEnabled: false,
+                  lastSeen: new Date().toISOString(),
+                  capabilities: { hasMeter: true },
+                };
+                data.devices.push(device);
+                deviceId = device.id;
+              }
+            } catch (err) {
+              sendJson(res, 502, { error: err.message || 'Could not reach plug to start recording.' });
+              return;
+            }
           }
-          const sw = statusResult.body.status['switch:0'] || {};
-          const sys = statusResult.body.status.sys || {};
-          baselineWh = Number(sw.aenergy?.total || 0);
-          baselineUptimeSec = Number(sys.uptime || 0);
         }
 
         const nowIso = new Date().toISOString();
         data.activeApplianceId = applianceId;
-        data.activeDeviceId = deviceId;
+        if (device) {
+          data.activeDeviceId = device.id;
+          deviceId = device.id;
+        }
         data.activeSession = {
           id: makeId('ses'),
           status: 'recording',
-          deviceId,
-          deviceName: device.name || device.id,
+          deviceId: deviceId || null,
+          deviceName: device?.name || deviceId || fallbackHost || 'Shelly plug',
           applianceId,
           startedAt: nowIso,
           baselineWh,
@@ -708,38 +804,35 @@ function createAppServer(options = {}) {
 
         if (nextApplianceId && data.appliances.some((a) => a.id === nextApplianceId)) {
           data.activeApplianceId = nextApplianceId;
-          if (deviceId) {
-            data.activeSession = waitForMove
-              ? {
-                  id: makeId('ses'),
-                  status: 'waiting_for_move',
-                  deviceId,
-                  deviceName: device?.name || deviceId,
-                  applianceId: nextApplianceId,
-                  finishedAt: new Date().toISOString(),
-                  lastUptimeSec: Number.isFinite(lastUptime) ? lastUptime : 0,
-                  baselineWh: null,
-                  baselineUptimeSec: null,
-                  lastWh: null,
-                  resetDetected: false,
-                }
-              : {
-                  id: makeId('ses'),
-                  status: 'recording',
-                  deviceId,
-                  deviceName: device?.name || deviceId,
-                  applianceId: nextApplianceId,
-                  startedAt: new Date().toISOString(),
-                  baselineWh: endWh,
-                  baselineUptimeSec: lastUptime,
-                  lastWh: endWh,
-                  lastUptimeSec: lastUptime,
-                  lastSeenAt: new Date().toISOString(),
-                  resetDetected: false,
-                };
-          } else {
-            data.activeSession = null;
-          }
+          const sessionDeviceName = device?.name || deviceId || data.settings?.ip || 'Shelly plug';
+          data.activeSession = waitForMove
+            ? {
+                id: makeId('ses'),
+                status: 'waiting_for_move',
+                deviceId: deviceId || null,
+                deviceName: sessionDeviceName,
+                applianceId: nextApplianceId,
+                finishedAt: new Date().toISOString(),
+                lastUptimeSec: Number.isFinite(lastUptime) ? lastUptime : 0,
+                baselineWh: null,
+                baselineUptimeSec: null,
+                lastWh: null,
+                resetDetected: false,
+              }
+            : {
+                id: makeId('ses'),
+                status: 'recording',
+                deviceId: deviceId || null,
+                deviceName: sessionDeviceName,
+                applianceId: nextApplianceId,
+                startedAt: new Date().toISOString(),
+                baselineWh: endWh,
+                baselineUptimeSec: lastUptime,
+                lastWh: endWh,
+                lastUptimeSec: lastUptime,
+                lastSeenAt: new Date().toISOString(),
+                resetDetected: false,
+              };
         } else {
           data.activeApplianceId = null;
           data.activeSession = null;
